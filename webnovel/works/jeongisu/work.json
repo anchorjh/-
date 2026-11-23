@@ -1,0 +1,14 @@
+{
+  "title": "전기수의 천 일 밤",
+  "target_episodes": 120,
+  "episode_chars": {"min": 5000, "max": 6500, "count_spaces": true},
+  "arc_size": {"min": 10, "max": 16},
+  "episode_mix": {"frame": 20, "inner": 55, "mixed": 25},
+  "maturity": "mature",
+  "model": "claude-opus-5-5",
+  "effort": {"plan": "high", "write": "high", "check": "medium", "extract": "medium"},
+  "fallbacks": true,
+  "auto_revise": 1,
+  "context": {"recent_full": 2, "recent_summaries": 20},
+  "pricing_usd_per_mtok": {"input": 4.0, "output": 20.0, "cache_read": 0.2}
+}
