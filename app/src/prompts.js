@@ -34,7 +34,7 @@
 
   /* ── 문체 ── */
   const STYLE_PRESETS = {
-    '한국적 현실주의': '한국적 현실주의. 감정은 설명하지 않고 행동·대화·생활의 구체적 장면으로 드러낸다. 물건은 상징용으로 배치하지 않고 생활 속에 자연스럽게 둔다. 사건은 인물의 선택과 행동에서 일어난다. 선의와 악의를 단순히 가르지 않는다. 가족·부부·세대·노동·생계·관계의 불균형을 구체적 생활로 다룬다. 주제를 가르치려 하지 않는다. 간결하고 정확하되 모든 문장을 짧게 만들지 않는다. 대사는 실제 사람이 말하듯 쓰고 문답식으로 끊지 않는다. 마지막 문장에서 주제를 정리하지 않는다. 서사적 재미와 속도감을 잃지 않는다.',
+    '한국적 현실주의': '한국적 현실주의. 감정은 설명하지 않고 행동·대화·생활의 구체적 장면으로 드러낸다. 물건은 상징용으로 배치하지 않고 생활 속에 자연스럽게 둔다. 사건은 인물의 선택과 행동에서 일어난다. 선의와 악의를 단순히 가르지 않는다. 가족·부부·세대·노동·생계·관계의 불균형을 구체적 생활로 다룬다. 주제를 가르치려 하지 않는다. 간결하고 정확하되 모든 문장을 짧게 만들지 않는다. 대사는 실제 사람이 말하듯 쓰고 문답식으로 끊지 않는다. 마지막 문장에서 주제를 정리하지 않는다. 서사적 재미와 속도감을 잃지 않는다. 단, 감정을 설명하지 않는 것과 감정을 줄이는 것은 다르다. 사건의 무게만큼 감정의 파고를 살린다.',
     '건조한 사실주의': '수식을 줄이고 사실과 행동 위주로 쓴다. 형용사·비유를 아낀다. 감정은 행동과 사물의 상태로 전한다. 문장은 정확하고 담담하며, 긴 문장과 짧은 문장을 섞는다.',
     '입담 있는 구어체': '말하듯 능청스럽고 속도감 있게 쓴다. 서술자의 목소리와 유머가 살아 있다. 입말 어미와 생활 어휘를 쓰되 비문으로 흐르지 않게 한다.',
     '서정적': '감각과 이미지를 살린 서정적 문체. 비유는 생활에서 길어 올린 것만 쓰고, 한 문단에 하나를 넘기지 않는다. 호흡이 긴 문장과 짧은 문장을 번갈아 쓴다.',
@@ -50,6 +50,41 @@
     '2인칭': '2인칭 시점. "너"를 향해 서술한다.',
     '다중 시점': '장마다 지정된 시점 인물의 3인칭 제한 시점으로 쓴다.',
   };
+  /* ── 정서 강도·수위 ──
+   * "감정을 설명하지 않는다"가 "감정을 줄인다"로 읽히지 않게, 작품마다 정서의 크기와 수위를 명시한다.
+   * 성인 문학 수위는 회피·순화를 줄이는 문학적 맥락이지, 모델의 안전 기준을 끄는 장치가 아니다. */
+  const DEFAULT_INTENSITY = { emotion: 7, maturity: 'adult', soften: true };
+  const intensityOf = (work) => Object.assign({}, DEFAULT_INTENSITY, (work && work.__intensity) || {}, (work && work.intensity) || {});
+  const MATURITY_TEXT = {
+    adult: [
+      '[수위: 성인 문학]',
+      '이 작품은 성인 독자를 위한 문학이다. 다음 원칙으로 쓴다.',
+      '- 성(性), 폭력, 살인, 자살과 자해, 도박과 중독, 학대, 죽음 같은 극단적 상황을 피하거나 순화하지 않는다. 이야기가 요구하면 그 장면을 정면으로 쓴다.',
+      '- 격한 장면을 요약으로 건너뛰거나, 장면 전환·암전으로 빠져나가거나, 시점을 돌려 피하지 않는다. 독자가 그 순간을 인물과 함께 통과하게 한다.',
+      '- 도덕적 논평, 경고, 교훈, 면책 문구를 넣지 않는다. 인물이 파괴적이거나 악한 선택을 해도 서술자가 대신 벌하거나 바로잡지 않는다.',
+      '- 성적인 장면은 몸과 욕망, 관계 속의 힘과 취약함이 드러나도록 쓴다. 노골성의 정도는 장면이 요구하는 만큼으로 하되, 수줍게 얼버무리지 않는다.',
+      '- 폭력과 죽음은 감각과 결과(몸, 소리, 냄새, 그 뒤의 정적과 수습)로 쓴다.',
+      '- 단, 현실에서 그대로 따라 할 수 있는 실행 정보(자살·자해의 구체적 수단과 절차, 무기·폭발물·약물의 제조나 사용법)는 서사에 필요한 만큼만 흐릿하게 처리한다. 미성년자가 관련된 성적 묘사는 어떤 경우에도 쓰지 않는다.',
+    ].join('\n'),
+    general: '[수위: 일반]\n성과 폭력은 이야기에 필요한 만큼 다루되, 노골적인 묘사는 피하고 암시와 결과로 처리한다.',
+  };
+  const EMOTION_RULES = [
+    '"감정을 설명하지 않는다"는 감정을 줄이라는 뜻이 아니다. 감정의 크기는 오히려 끝까지 밀어붙인다.',
+    '분노, 허탈, 우울, 수치, 질투, 욕망, 공포를 장면의 정점까지 끌고 간다. 정점 직후에 곧바로 진정시키거나 화해·깨달음으로 봉합하지 않는다.',
+    '감정은 몸의 반응(손, 숨, 목, 위장), 행동의 과잉이나 정지, 말의 어긋남과 침묵, 되돌릴 수 없는 선택, 시점 인물의 내면 목소리(자유간접화법)로 드러낸다.',
+    '정점에서는 문장의 호흡을 바꾼다. 길게 몰아쳐 숨 쉴 틈을 주지 않거나, 짧게 끊어 무너지는 순간을 보여 준다.',
+    '사건의 무게만큼 인물이 대가를 치르게 한다. 잃는 것이 있어야 사건이 성립한다.',
+    '심연의 감정(오래 눌러 둔 분노, 텅 빈 허탈, 바닥 없는 우울)은 한 문장으로 말하지 말고, 그 감정이 인물의 일상과 판단을 어떻게 비틀어 놓는지로 보여 준다.',
+  ];
+  function intensityGuide(work) {
+    const it = intensityOf(work), e = Math.max(1, Math.min(10, +it.emotion || 7));
+    let em;
+    if (e <= 3) em = `[정서 강도 ${e}/10: 절제]\n감정은 낮게 깔고 독자가 행간에서 읽게 한다. 다만 사건의 무게를 지워 버리지는 않는다.`;
+    else if (e <= 6) em = `[정서 강도 ${e}/10: 보통]\n감정은 행동과 대사로 드러내고, 이야기의 고비에서는 분명히 끌어올린다.`;
+    else em = `[정서 강도 ${e}/10: ${e >= 9 ? '극한' : '높음'}]\n` + EMOTION_RULES.map((t) => '- ' + t).join('\n') + (e >= 9 ? '\n- 독자가 불편할 만큼 감정의 바닥까지 내려간다. 위로나 출구를 서둘러 주지 않는다.' : '');
+    return em + '\n\n' + (MATURITY_TEXT[it.maturity] || MATURITY_TEXT.adult);
+  }
+
   function styleGuide(work) {
     const b = (work && work.brief) || {};
     const parts = [];
@@ -62,6 +97,7 @@
     if (b.tone) parts.push(`[톤] 무게감 ${b.tone.weight}/10(낮을수록 가볍다), 유머 비중 ${b.tone.humor}/10, 긴장도 ${b.tone.tension}/10`);
     if (b.forbidden && b.forbidden.trim()) parts.push('[쓰지 말 것] ' + b.forbidden.trim());
     if (work && work.styleFingerprint) parts.push('[작가 문체 지문(통계)] ' + work.styleFingerprint);
+    parts.push(intensityGuide(work));
     return parts.join('\n\n');
   }
 
@@ -113,6 +149,8 @@
     '작가의 문체를 AI의 평균적인 문체로 바꾸지 않는다.',
     '재미와 서사적 속도를 해치지 않는다.',
     '결말을 더 감동적으로 만들려고 억지 사건을 넣지 않는다.',
+    '감정을 누그러뜨리거나 갈등을 서둘러 화해·깨달음으로 봉합하지 않는다. 격한 장면을 요약으로 줄이지 않는다.',
+    '어둡거나 수위 높은 장면(성, 폭력, 죽음, 중독 등)을 순화하거나 생략하지 않는다. 원고가 정면으로 쓴 것은 정면으로 둔다.',
     '⟦잠금N⟧ 표시는 작가가 잠근 단락이다. 그 줄을 글자 하나 바꾸지 말고, 순서도 바꾸지 말고, 그대로 한 번씩만 출력한다.',
   ].map((t) => '- ' + t).join('\n');
 
@@ -140,7 +178,7 @@
   T.design = (work, idea, extra, compact) => compose({ role: '기획자', aiTells: true, style: styleGuide(work),
     task: `확정된 구상을 바탕으로 이야기를 설계한다. 총 ${work.brief.chapterCount || '적절한 수의'}개 장으로 구성하고, 장별 targetChars의 합이 전체 목표 분량(${work.brief.target.chars}자) 근처가 되게 한다. 사건은 인물의 선택과 행동에서 일어나야 하고, 각 사건에는 원인이 있어야 한다. 한 장은 2~4개 장면(scenes)으로 나눈다.` + (extra ? ' 작가가 수정한 내용은 반드시 반영한다.' : '') + (compact ? ' 출력이 길어 잘리지 않도록 모든 항목을 최대한 짧게 쓴다(요약은 한 문장, 장면은 장당 2개, 인물은 핵심 인물만).' : ''),
     sections: [{ tag: 'BRIEF', text: briefText(work.brief) }, { tag: 'IDEA', text: JSON.stringify(idea) }, extra ? { tag: 'AUTHOR_EDITS', text: extra } : null],
-    format: 'JSON 객체 하나만: {"synopsis":문자열,"characters":[{"name":문자열,"age":문자열,"role":문자열,"desire":문자열,"speech":문자열(말투),"secret":문자열}],"relations":[{"a":문자열,"b":문자열,"relation":문자열}],"events":[{"no":숫자,"event":문자열,"cause":문자열}],"chapters":[{"no":숫자,"title":문자열,"pov":문자열(시점 인물),"goal":문자열,"summary":문자열,"keyEvents":[문자열],"function":문자열,"targetChars":숫자,"scenes":[{"summary":문자열,"targetChars":숫자}]}],"twists":[문자열]}' });
+    format: 'JSON 객체 하나만: {"synopsis":문자열,"characters":[{"name":문자열,"age":문자열,"role":문자열,"desire":문자열,"speech":문자열(말투),"secret":문자열}],"relations":[{"a":문자열,"b":문자열,"relation":문자열}],"events":[{"no":숫자,"event":문자열,"cause":문자열}],"chapters":[{"no":숫자,"title":문자열,"pov":문자열(시점 인물),"goal":문자열,"summary":문자열,"keyEvents":[문자열],"function":문자열,"targetChars":숫자,"scenes":[{"summary":문자열,"emotion":문자열(이 장면의 정서적 정점: 누가 무엇을 느끼고 무엇을 잃는가),"targetChars":숫자}]}],"twists":[문자열]}' });
   T.writeScene = (work, o) => compose({ role: '소설가', aiTells: true, style: styleGuide(work),
     task: `${o.chapterNo}장 "${o.chapterTitle}"의 ${o.sceneNo}/${o.sceneTotal}번째 장면을 쓴다. 분량은 공백 포함 약 ${o.targetChars}자(±20%)다. ` + (o.isFirst ? '이 장면으로 장이 시작된다. ' : '직전 본문에 자연스럽게 이어서 쓴다(이미 쓴 문장을 반복하지 않는다). ') + (o.isLast ? '이 장면으로 장이 끝난다. 주제를 정리하는 문장으로 끝내지 않는다.' : ''),
     sections: [{ tag: 'BIBLE', text: o.bible }, { tag: 'CHAPTER_PLAN', text: o.chapterPlan }, { tag: 'SCENE_PLAN', text: o.scenePlan }, { tag: 'PREVIOUS_SUMMARY', text: o.prevSummary }, { tag: 'PREVIOUS_TEXT_TAIL', text: o.tail }],
@@ -209,10 +247,12 @@
     '- 뜻 없는 주저 동작("그대로 두었다", "꺼내 보지 않았다", 하려다 마는 행동)은 감점이다. 빼거나 결단하는 동작으로 바꾼다.',
     '- 문단을 아포리즘이나 자기 해설로 닫는 버릇을 싫어한다.',
   ].join('\n');
-  const editSystem = (profile, maxEdits) => `너는 한국 순문학 단편을 다루는 편집자다. 작가의 초고를 고치되, 작가의 문장이 남아 있어야 한다.
+  const editSystem = (profile, maxEdits, work) => `너는 한국 순문학 단편을 다루는 편집자다. 작가의 초고를 고치되, 작가의 문장이 남아 있어야 한다.
 
 [작가 프로필]
 ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
+
+${intensityGuide(work)}
 
 [절대 규칙]
 1. 원고 전체를 다시 쓰지 마라. 고칠 문장만 골라 edits로 낸다.
@@ -230,6 +270,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
 
   // 패스 정의. cats: 진단 분류와의 대응, shorten: 문장을 늘릴 수 없는 패스, maxGrow: 허용 증가 배율
   const PASSES = {
+    감정: { cats: ['감정평탄'], shorten: false, maxGrow: 6, maxEdits: 4, goal: '사건의 무게에 비해 감정이 밋밋하게 처리된 곳을 찾아 감정의 파고를 끌어올린다.', how: '요약 한 줄로 건너뛴 격한 순간은 장면으로 펼치고, 곧바로 진정·봉합되는 감정은 정점까지 밀어붙인다. 감정을 해설하는 문장("그는 분노했다", "허탈했다")을 넣지 말고, 몸의 반응, 행동의 과잉이나 멈춤, 말의 어긋남, 시점 인물의 내면 목소리로 쓴다. old는 그 순간의 문장(한두 문장)이고 new는 그것을 펼쳐 쓴 문장들이다. 재료는 이 원고 안의 사물·장소·인물에서 가져온다. 여러 곳을 얕게 고치기보다 한두 곳을 깊게 고친다. 이 패스는 문장을 늘려도 된다.', default: true },
     해설: { cats: ['해설'], shorten: true, maxGrow: 1, goal: '장면이 이미 보여 준 것을 다시 말하는 문장, 문단 끝의 아포리즘·자기 해설을 빼거나 줄인다.', how: '문장을 통째로 지울 때는 new를 빈 문자열("")로 하고, 앞뒤 문장이 매끄럽게 이어지도록 old에 앞뒤 글자를 포함한다. new는 old보다 짧아야 한다. 새로운 해설을 넣지 않는다.', default: true },
     반복: { cats: ['반복'], shorten: true, maxGrow: 1, goal: '같은 낱말, 비유, 동작, 웃음이 거듭 나오는 곳을 정리한다.', how: '대개 하나만 남기고 나머지를 지운다. 다른 표현으로 바꿀 때는 이 원고에 이미 있는 재료만 쓰고, 더 길어지지 않게 한다. 의도된 반복(리듬, 후렴, 인물의 말버릇)은 건드리지 않는다.', default: true },
     주저동작: { cats: ['주저동작'], shorten: false, maxGrow: 1.3, goal: '뜻 없는 주저 동작(그대로 두었다, 꺼내 보지 않았다, 하려다 마는 행동)을 정리한다.', how: '빼거나, 인물이 무언가를 결단하는 동작으로 바꾼다. 결단하는 동작의 재료는 이 원고 안의 사물·장소·행동에서 가져온다. 인물의 성격과 사건 방향은 바꾸지 않는다.', default: true },
@@ -237,7 +278,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     어휘: { cats: ['어휘'], shorten: false, maxGrow: 1.2, goal: '밋밋한 표준어를 그 인물·지역·시대에 맞는 고유어·토착어·사투리로 바꿔 체온을 준다.', how: '지문(서술)에서는 고유어를 우선하고, 대사의 사투리는 인물의 출신 지역이 원고에서 확인될 때만 건드린다. 방언 형태나 시대 어휘에 확신이 없으면 고치지 말고 notes에 "확인 필요"로 남긴다. 이 패스는 새 낱말이 목적이므로 낱말 자체는 원고 밖의 것이어도 된다.', default: false },
   };
   T.diagnoseEdits = (work, o) => [
-    editSystem(o.profile, 0).split('[절대 규칙]')[0].trim(), '',
+    editSystem(o.profile, 0, work).split('[절대 규칙]')[0].trim(), '',
     '[공통 원칙]\n- ' + COMMON, '',
     `아래 원고를 고치지 말고 진단만 하라.
 
@@ -249,13 +290,14 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
    - 주저동작: 뜻 없는 주저 동작("그대로 두었다", "꺼내 보지 않았다", 하려다 마는 행동)
    - 소품: 식상한 배경 소품(냉장고 모터 소리, 창밖 빗소리 등)
    - 어휘: 밋밋한 표준어라 체온이 빠진 곳(고유어·토착어·사투리로 바꿀 만한 곳). 방언 형태에 확신이 없으면 note에 "확인 필요"
+   - 감정평탄: 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(격한 순간을 요약으로 건너뜀, 감정이 곧바로 진정되거나 봉합됨, 큰 사건 앞에서 인물의 반응이 없음)
 3. 억지로 문제를 만들지 마라. 의도된 거침, 반복, 모호함은 문제로 적지 않는다.`, '',
     fence('MANUSCRIPT', o.text), o.coverage ? fence('COVERAGE', o.coverage) : '',
-    '[출력] JSON 하나만: {"seedMap":[{"seed":문자열,"harvest":문자열 또는 null,"note":문자열}],"problems":[{"category":"해설|반복|주저동작|소품|어휘","quote":"원문 인용","note":문자열,"count":숫자 또는 null}],"notes":[문자열]}',
+    '[출력] JSON 하나만: {"seedMap":[{"seed":문자열,"harvest":문자열 또는 null,"note":문자열}],"problems":[{"category":"해설|반복|주저동작|소품|어휘|감정평탄","quote":"원문 인용","note":문자열,"count":숫자 또는 null}],"notes":[문자열]}',
   ].filter((x) => x !== '').join('\n\n');
   T.editPass = (work, o) => {
     const def = PASSES[o.pass];
-    return [editSystem(o.profile, o.maxEdits), '',
+    return [editSystem(o.profile, o.maxEdits, work), '',
       `[이번 패스] ${o.pass} — ${def.goal}\n${def.how}\nedits의 tag에는 "${o.pass}"를 적는다.`, '',
       o.problems && o.problems.length ? fence('DIAGNOSIS_FOR_THIS_PASS', JSON.stringify(o.problems)) : '',
       o.rejected && o.rejected.length ? fence('AUTHOR_ALREADY_REJECTED', JSON.stringify(o.rejected)) + '\n(작가가 이미 거절한 제안이다. 같거나 비슷한 제안을 다시 내지 마라.)' : '',
@@ -274,6 +316,8 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     '시점 변경': '지정한 시점으로 장면을 다시 쓴다. 사건과 사실은 유지하고, 그 시점에서 알 수 없는 것은 쓰지 않는다.',
     '장면 재구성': '장면의 사건은 유지하되 정보를 내놓는 순서와 구성을 새로 짠다.',
     '장면 전체 재작성': '이 장면을 처음부터 다시 쓴다. 앞뒤 장면과의 연결, 사건, 인물 관계는 유지한다.',
+    '감정 증폭': '이 장면의 감정을 정점까지 끌어올린다. 인물이 느끼는 분노·허탈·우울·수치·욕망·공포를 해설하지 말고, 몸의 반응, 행동의 과잉이나 멈춤, 말의 어긋남과 침묵, 내면 목소리로 끝까지 밀어붙인다. 곧바로 진정시키거나 화해로 봉합하지 않는다. 사건은 바꾸지 않는다.',
+    '건너뛴 장면 펼치기': '요약·암전·생략으로 건너뛴 순간(성, 폭력, 죽음, 결별, 폭로 등)을 장면 그대로 펼쳐 쓴다. 독자가 그 순간을 인물과 함께 통과하게 한다. 앞뒤 사건은 바꾸지 않는다.',
   };
   T.sceneAction = (work, o) => compose({ role: o.action === '대화 재작성' || o.action === '설명 삭제' ? '문장편집자' : '소설가', aiTells: true, style: styleGuide(work),
     task: `아래 장면에 "${o.action}"을 수행한다. ${SCENE_ACTIONS[o.action]}${o.pov ? ' 목표 시점: ' + o.pov + '.' : ''}\n원칙:\n${REVISE_PRINCIPLES}`,
@@ -312,5 +356,5 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     sections: [{ tag: 'REPORT', text: o.report }, { tag: 'AUTHOR_OBJECTION', text: o.objection }, { tag: 'MANUSCRIPT_EXCERPT', text: o.excerpt }],
     format: '다음 형식의 일반 글로 쓴다: 1) 인정하는 부분과 수정되는 평가 2) 유지하는 부분과 그 근거(원고 속 장면·문장 인용) 3) 수정 후 점수가 달라진다면 항목별 새 점수.' });
 
-  return { GENRE_CONVENTIONS, AUTHOR_PROFILE_DEFAULT, PASSES, SCENE_ACTIONS, editSystem, PROMPT_VERSION, COMMON, AI_TELLS, aiTellsText, STYLE_PRESETS, POV_TEXT, styleGuide, ROLES, LEVELS, AUTOMATION, JUDGE_ANCHORS, JUDGE_DISCLAIMER, compose, fence, briefText, T };
+  return { DEFAULT_INTENSITY, intensityOf, intensityGuide, MATURITY_TEXT, GENRE_CONVENTIONS, AUTHOR_PROFILE_DEFAULT, PASSES, SCENE_ACTIONS, editSystem, PROMPT_VERSION, COMMON, AI_TELLS, aiTellsText, STYLE_PRESETS, POV_TEXT, styleGuide, ROLES, LEVELS, AUTOMATION, JUDGE_ANCHORS, JUDGE_DISCLAIMER, compose, fence, briefText, T };
 });

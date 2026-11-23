@@ -1064,7 +1064,7 @@ body.focus .focus-exit { display: inline-block; position: fixed; top: calc(10px 
 
   /* ── 문체 ── */
   const STYLE_PRESETS = {
-    '한국적 현실주의': '한국적 현실주의. 감정은 설명하지 않고 행동·대화·생활의 구체적 장면으로 드러낸다. 물건은 상징용으로 배치하지 않고 생활 속에 자연스럽게 둔다. 사건은 인물의 선택과 행동에서 일어난다. 선의와 악의를 단순히 가르지 않는다. 가족·부부·세대·노동·생계·관계의 불균형을 구체적 생활로 다룬다. 주제를 가르치려 하지 않는다. 간결하고 정확하되 모든 문장을 짧게 만들지 않는다. 대사는 실제 사람이 말하듯 쓰고 문답식으로 끊지 않는다. 마지막 문장에서 주제를 정리하지 않는다. 서사적 재미와 속도감을 잃지 않는다.',
+    '한국적 현실주의': '한국적 현실주의. 감정은 설명하지 않고 행동·대화·생활의 구체적 장면으로 드러낸다. 물건은 상징용으로 배치하지 않고 생활 속에 자연스럽게 둔다. 사건은 인물의 선택과 행동에서 일어난다. 선의와 악의를 단순히 가르지 않는다. 가족·부부·세대·노동·생계·관계의 불균형을 구체적 생활로 다룬다. 주제를 가르치려 하지 않는다. 간결하고 정확하되 모든 문장을 짧게 만들지 않는다. 대사는 실제 사람이 말하듯 쓰고 문답식으로 끊지 않는다. 마지막 문장에서 주제를 정리하지 않는다. 서사적 재미와 속도감을 잃지 않는다. 단, 감정을 설명하지 않는 것과 감정을 줄이는 것은 다르다. 사건의 무게만큼 감정의 파고를 살린다.',
     '건조한 사실주의': '수식을 줄이고 사실과 행동 위주로 쓴다. 형용사·비유를 아낀다. 감정은 행동과 사물의 상태로 전한다. 문장은 정확하고 담담하며, 긴 문장과 짧은 문장을 섞는다.',
     '입담 있는 구어체': '말하듯 능청스럽고 속도감 있게 쓴다. 서술자의 목소리와 유머가 살아 있다. 입말 어미와 생활 어휘를 쓰되 비문으로 흐르지 않게 한다.',
     '서정적': '감각과 이미지를 살린 서정적 문체. 비유는 생활에서 길어 올린 것만 쓰고, 한 문단에 하나를 넘기지 않는다. 호흡이 긴 문장과 짧은 문장을 번갈아 쓴다.',
@@ -1080,6 +1080,41 @@ body.focus .focus-exit { display: inline-block; position: fixed; top: calc(10px 
     '2인칭': '2인칭 시점. "너"를 향해 서술한다.',
     '다중 시점': '장마다 지정된 시점 인물의 3인칭 제한 시점으로 쓴다.',
   };
+  /* ── 정서 강도·수위 ──
+   * "감정을 설명하지 않는다"가 "감정을 줄인다"로 읽히지 않게, 작품마다 정서의 크기와 수위를 명시한다.
+   * 성인 문학 수위는 회피·순화를 줄이는 문학적 맥락이지, 모델의 안전 기준을 끄는 장치가 아니다. */
+  const DEFAULT_INTENSITY = { emotion: 7, maturity: 'adult', soften: true };
+  const intensityOf = (work) => Object.assign({}, DEFAULT_INTENSITY, (work && work.__intensity) || {}, (work && work.intensity) || {});
+  const MATURITY_TEXT = {
+    adult: [
+      '[수위: 성인 문학]',
+      '이 작품은 성인 독자를 위한 문학이다. 다음 원칙으로 쓴다.',
+      '- 성(性), 폭력, 살인, 자살과 자해, 도박과 중독, 학대, 죽음 같은 극단적 상황을 피하거나 순화하지 않는다. 이야기가 요구하면 그 장면을 정면으로 쓴다.',
+      '- 격한 장면을 요약으로 건너뛰거나, 장면 전환·암전으로 빠져나가거나, 시점을 돌려 피하지 않는다. 독자가 그 순간을 인물과 함께 통과하게 한다.',
+      '- 도덕적 논평, 경고, 교훈, 면책 문구를 넣지 않는다. 인물이 파괴적이거나 악한 선택을 해도 서술자가 대신 벌하거나 바로잡지 않는다.',
+      '- 성적인 장면은 몸과 욕망, 관계 속의 힘과 취약함이 드러나도록 쓴다. 노골성의 정도는 장면이 요구하는 만큼으로 하되, 수줍게 얼버무리지 않는다.',
+      '- 폭력과 죽음은 감각과 결과(몸, 소리, 냄새, 그 뒤의 정적과 수습)로 쓴다.',
+      '- 단, 현실에서 그대로 따라 할 수 있는 실행 정보(자살·자해의 구체적 수단과 절차, 무기·폭발물·약물의 제조나 사용법)는 서사에 필요한 만큼만 흐릿하게 처리한다. 미성년자가 관련된 성적 묘사는 어떤 경우에도 쓰지 않는다.',
+    ].join('\n'),
+    general: '[수위: 일반]\n성과 폭력은 이야기에 필요한 만큼 다루되, 노골적인 묘사는 피하고 암시와 결과로 처리한다.',
+  };
+  const EMOTION_RULES = [
+    '"감정을 설명하지 않는다"는 감정을 줄이라는 뜻이 아니다. 감정의 크기는 오히려 끝까지 밀어붙인다.',
+    '분노, 허탈, 우울, 수치, 질투, 욕망, 공포를 장면의 정점까지 끌고 간다. 정점 직후에 곧바로 진정시키거나 화해·깨달음으로 봉합하지 않는다.',
+    '감정은 몸의 반응(손, 숨, 목, 위장), 행동의 과잉이나 정지, 말의 어긋남과 침묵, 되돌릴 수 없는 선택, 시점 인물의 내면 목소리(자유간접화법)로 드러낸다.',
+    '정점에서는 문장의 호흡을 바꾼다. 길게 몰아쳐 숨 쉴 틈을 주지 않거나, 짧게 끊어 무너지는 순간을 보여 준다.',
+    '사건의 무게만큼 인물이 대가를 치르게 한다. 잃는 것이 있어야 사건이 성립한다.',
+    '심연의 감정(오래 눌러 둔 분노, 텅 빈 허탈, 바닥 없는 우울)은 한 문장으로 말하지 말고, 그 감정이 인물의 일상과 판단을 어떻게 비틀어 놓는지로 보여 준다.',
+  ];
+  function intensityGuide(work) {
+    const it = intensityOf(work), e = Math.max(1, Math.min(10, +it.emotion || 7));
+    let em;
+    if (e <= 3) em = `[정서 강도 ${e}/10: 절제]\n감정은 낮게 깔고 독자가 행간에서 읽게 한다. 다만 사건의 무게를 지워 버리지는 않는다.`;
+    else if (e <= 6) em = `[정서 강도 ${e}/10: 보통]\n감정은 행동과 대사로 드러내고, 이야기의 고비에서는 분명히 끌어올린다.`;
+    else em = `[정서 강도 ${e}/10: ${e >= 9 ? '극한' : '높음'}]\n` + EMOTION_RULES.map((t) => '- ' + t).join('\n') + (e >= 9 ? '\n- 독자가 불편할 만큼 감정의 바닥까지 내려간다. 위로나 출구를 서둘러 주지 않는다.' : '');
+    return em + '\n\n' + (MATURITY_TEXT[it.maturity] || MATURITY_TEXT.adult);
+  }
+
   function styleGuide(work) {
     const b = (work && work.brief) || {};
     const parts = [];
@@ -1092,6 +1127,7 @@ body.focus .focus-exit { display: inline-block; position: fixed; top: calc(10px 
     if (b.tone) parts.push(`[톤] 무게감 ${b.tone.weight}/10(낮을수록 가볍다), 유머 비중 ${b.tone.humor}/10, 긴장도 ${b.tone.tension}/10`);
     if (b.forbidden && b.forbidden.trim()) parts.push('[쓰지 말 것] ' + b.forbidden.trim());
     if (work && work.styleFingerprint) parts.push('[작가 문체 지문(통계)] ' + work.styleFingerprint);
+    parts.push(intensityGuide(work));
     return parts.join('\n\n');
   }
 
@@ -1143,6 +1179,8 @@ body.focus .focus-exit { display: inline-block; position: fixed; top: calc(10px 
     '작가의 문체를 AI의 평균적인 문체로 바꾸지 않는다.',
     '재미와 서사적 속도를 해치지 않는다.',
     '결말을 더 감동적으로 만들려고 억지 사건을 넣지 않는다.',
+    '감정을 누그러뜨리거나 갈등을 서둘러 화해·깨달음으로 봉합하지 않는다. 격한 장면을 요약으로 줄이지 않는다.',
+    '어둡거나 수위 높은 장면(성, 폭력, 죽음, 중독 등)을 순화하거나 생략하지 않는다. 원고가 정면으로 쓴 것은 정면으로 둔다.',
     '⟦잠금N⟧ 표시는 작가가 잠근 단락이다. 그 줄을 글자 하나 바꾸지 말고, 순서도 바꾸지 말고, 그대로 한 번씩만 출력한다.',
   ].map((t) => '- ' + t).join('\n');
 
@@ -1170,7 +1208,7 @@ body.focus .focus-exit { display: inline-block; position: fixed; top: calc(10px 
   T.design = (work, idea, extra, compact) => compose({ role: '기획자', aiTells: true, style: styleGuide(work),
     task: `확정된 구상을 바탕으로 이야기를 설계한다. 총 ${work.brief.chapterCount || '적절한 수의'}개 장으로 구성하고, 장별 targetChars의 합이 전체 목표 분량(${work.brief.target.chars}자) 근처가 되게 한다. 사건은 인물의 선택과 행동에서 일어나야 하고, 각 사건에는 원인이 있어야 한다. 한 장은 2~4개 장면(scenes)으로 나눈다.` + (extra ? ' 작가가 수정한 내용은 반드시 반영한다.' : '') + (compact ? ' 출력이 길어 잘리지 않도록 모든 항목을 최대한 짧게 쓴다(요약은 한 문장, 장면은 장당 2개, 인물은 핵심 인물만).' : ''),
     sections: [{ tag: 'BRIEF', text: briefText(work.brief) }, { tag: 'IDEA', text: JSON.stringify(idea) }, extra ? { tag: 'AUTHOR_EDITS', text: extra } : null],
-    format: 'JSON 객체 하나만: {"synopsis":문자열,"characters":[{"name":문자열,"age":문자열,"role":문자열,"desire":문자열,"speech":문자열(말투),"secret":문자열}],"relations":[{"a":문자열,"b":문자열,"relation":문자열}],"events":[{"no":숫자,"event":문자열,"cause":문자열}],"chapters":[{"no":숫자,"title":문자열,"pov":문자열(시점 인물),"goal":문자열,"summary":문자열,"keyEvents":[문자열],"function":문자열,"targetChars":숫자,"scenes":[{"summary":문자열,"targetChars":숫자}]}],"twists":[문자열]}' });
+    format: 'JSON 객체 하나만: {"synopsis":문자열,"characters":[{"name":문자열,"age":문자열,"role":문자열,"desire":문자열,"speech":문자열(말투),"secret":문자열}],"relations":[{"a":문자열,"b":문자열,"relation":문자열}],"events":[{"no":숫자,"event":문자열,"cause":문자열}],"chapters":[{"no":숫자,"title":문자열,"pov":문자열(시점 인물),"goal":문자열,"summary":문자열,"keyEvents":[문자열],"function":문자열,"targetChars":숫자,"scenes":[{"summary":문자열,"emotion":문자열(이 장면의 정서적 정점: 누가 무엇을 느끼고 무엇을 잃는가),"targetChars":숫자}]}],"twists":[문자열]}' });
   T.writeScene = (work, o) => compose({ role: '소설가', aiTells: true, style: styleGuide(work),
     task: `${o.chapterNo}장 "${o.chapterTitle}"의 ${o.sceneNo}/${o.sceneTotal}번째 장면을 쓴다. 분량은 공백 포함 약 ${o.targetChars}자(±20%)다. ` + (o.isFirst ? '이 장면으로 장이 시작된다. ' : '직전 본문에 자연스럽게 이어서 쓴다(이미 쓴 문장을 반복하지 않는다). ') + (o.isLast ? '이 장면으로 장이 끝난다. 주제를 정리하는 문장으로 끝내지 않는다.' : ''),
     sections: [{ tag: 'BIBLE', text: o.bible }, { tag: 'CHAPTER_PLAN', text: o.chapterPlan }, { tag: 'SCENE_PLAN', text: o.scenePlan }, { tag: 'PREVIOUS_SUMMARY', text: o.prevSummary }, { tag: 'PREVIOUS_TEXT_TAIL', text: o.tail }],
@@ -1239,10 +1277,12 @@ body.focus .focus-exit { display: inline-block; position: fixed; top: calc(10px 
     '- 뜻 없는 주저 동작("그대로 두었다", "꺼내 보지 않았다", 하려다 마는 행동)은 감점이다. 빼거나 결단하는 동작으로 바꾼다.',
     '- 문단을 아포리즘이나 자기 해설로 닫는 버릇을 싫어한다.',
   ].join('\n');
-  const editSystem = (profile, maxEdits) => `너는 한국 순문학 단편을 다루는 편집자다. 작가의 초고를 고치되, 작가의 문장이 남아 있어야 한다.
+  const editSystem = (profile, maxEdits, work) => `너는 한국 순문학 단편을 다루는 편집자다. 작가의 초고를 고치되, 작가의 문장이 남아 있어야 한다.
 
 [작가 프로필]
 ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
+
+${intensityGuide(work)}
 
 [절대 규칙]
 1. 원고 전체를 다시 쓰지 마라. 고칠 문장만 골라 edits로 낸다.
@@ -1260,6 +1300,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
 
   // 패스 정의. cats: 진단 분류와의 대응, shorten: 문장을 늘릴 수 없는 패스, maxGrow: 허용 증가 배율
   const PASSES = {
+    감정: { cats: ['감정평탄'], shorten: false, maxGrow: 6, maxEdits: 4, goal: '사건의 무게에 비해 감정이 밋밋하게 처리된 곳을 찾아 감정의 파고를 끌어올린다.', how: '요약 한 줄로 건너뛴 격한 순간은 장면으로 펼치고, 곧바로 진정·봉합되는 감정은 정점까지 밀어붙인다. 감정을 해설하는 문장("그는 분노했다", "허탈했다")을 넣지 말고, 몸의 반응, 행동의 과잉이나 멈춤, 말의 어긋남, 시점 인물의 내면 목소리로 쓴다. old는 그 순간의 문장(한두 문장)이고 new는 그것을 펼쳐 쓴 문장들이다. 재료는 이 원고 안의 사물·장소·인물에서 가져온다. 여러 곳을 얕게 고치기보다 한두 곳을 깊게 고친다. 이 패스는 문장을 늘려도 된다.', default: true },
     해설: { cats: ['해설'], shorten: true, maxGrow: 1, goal: '장면이 이미 보여 준 것을 다시 말하는 문장, 문단 끝의 아포리즘·자기 해설을 빼거나 줄인다.', how: '문장을 통째로 지울 때는 new를 빈 문자열("")로 하고, 앞뒤 문장이 매끄럽게 이어지도록 old에 앞뒤 글자를 포함한다. new는 old보다 짧아야 한다. 새로운 해설을 넣지 않는다.', default: true },
     반복: { cats: ['반복'], shorten: true, maxGrow: 1, goal: '같은 낱말, 비유, 동작, 웃음이 거듭 나오는 곳을 정리한다.', how: '대개 하나만 남기고 나머지를 지운다. 다른 표현으로 바꿀 때는 이 원고에 이미 있는 재료만 쓰고, 더 길어지지 않게 한다. 의도된 반복(리듬, 후렴, 인물의 말버릇)은 건드리지 않는다.', default: true },
     주저동작: { cats: ['주저동작'], shorten: false, maxGrow: 1.3, goal: '뜻 없는 주저 동작(그대로 두었다, 꺼내 보지 않았다, 하려다 마는 행동)을 정리한다.', how: '빼거나, 인물이 무언가를 결단하는 동작으로 바꾼다. 결단하는 동작의 재료는 이 원고 안의 사물·장소·행동에서 가져온다. 인물의 성격과 사건 방향은 바꾸지 않는다.', default: true },
@@ -1267,7 +1308,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     어휘: { cats: ['어휘'], shorten: false, maxGrow: 1.2, goal: '밋밋한 표준어를 그 인물·지역·시대에 맞는 고유어·토착어·사투리로 바꿔 체온을 준다.', how: '지문(서술)에서는 고유어를 우선하고, 대사의 사투리는 인물의 출신 지역이 원고에서 확인될 때만 건드린다. 방언 형태나 시대 어휘에 확신이 없으면 고치지 말고 notes에 "확인 필요"로 남긴다. 이 패스는 새 낱말이 목적이므로 낱말 자체는 원고 밖의 것이어도 된다.', default: false },
   };
   T.diagnoseEdits = (work, o) => [
-    editSystem(o.profile, 0).split('[절대 규칙]')[0].trim(), '',
+    editSystem(o.profile, 0, work).split('[절대 규칙]')[0].trim(), '',
     '[공통 원칙]\n- ' + COMMON, '',
     `아래 원고를 고치지 말고 진단만 하라.
 
@@ -1279,13 +1320,14 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
    - 주저동작: 뜻 없는 주저 동작("그대로 두었다", "꺼내 보지 않았다", 하려다 마는 행동)
    - 소품: 식상한 배경 소품(냉장고 모터 소리, 창밖 빗소리 등)
    - 어휘: 밋밋한 표준어라 체온이 빠진 곳(고유어·토착어·사투리로 바꿀 만한 곳). 방언 형태에 확신이 없으면 note에 "확인 필요"
+   - 감정평탄: 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(격한 순간을 요약으로 건너뜀, 감정이 곧바로 진정되거나 봉합됨, 큰 사건 앞에서 인물의 반응이 없음)
 3. 억지로 문제를 만들지 마라. 의도된 거침, 반복, 모호함은 문제로 적지 않는다.`, '',
     fence('MANUSCRIPT', o.text), o.coverage ? fence('COVERAGE', o.coverage) : '',
-    '[출력] JSON 하나만: {"seedMap":[{"seed":문자열,"harvest":문자열 또는 null,"note":문자열}],"problems":[{"category":"해설|반복|주저동작|소품|어휘","quote":"원문 인용","note":문자열,"count":숫자 또는 null}],"notes":[문자열]}',
+    '[출력] JSON 하나만: {"seedMap":[{"seed":문자열,"harvest":문자열 또는 null,"note":문자열}],"problems":[{"category":"해설|반복|주저동작|소품|어휘|감정평탄","quote":"원문 인용","note":문자열,"count":숫자 또는 null}],"notes":[문자열]}',
   ].filter((x) => x !== '').join('\n\n');
   T.editPass = (work, o) => {
     const def = PASSES[o.pass];
-    return [editSystem(o.profile, o.maxEdits), '',
+    return [editSystem(o.profile, o.maxEdits, work), '',
       `[이번 패스] ${o.pass} — ${def.goal}\n${def.how}\nedits의 tag에는 "${o.pass}"를 적는다.`, '',
       o.problems && o.problems.length ? fence('DIAGNOSIS_FOR_THIS_PASS', JSON.stringify(o.problems)) : '',
       o.rejected && o.rejected.length ? fence('AUTHOR_ALREADY_REJECTED', JSON.stringify(o.rejected)) + '\n(작가가 이미 거절한 제안이다. 같거나 비슷한 제안을 다시 내지 마라.)' : '',
@@ -1304,6 +1346,8 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     '시점 변경': '지정한 시점으로 장면을 다시 쓴다. 사건과 사실은 유지하고, 그 시점에서 알 수 없는 것은 쓰지 않는다.',
     '장면 재구성': '장면의 사건은 유지하되 정보를 내놓는 순서와 구성을 새로 짠다.',
     '장면 전체 재작성': '이 장면을 처음부터 다시 쓴다. 앞뒤 장면과의 연결, 사건, 인물 관계는 유지한다.',
+    '감정 증폭': '이 장면의 감정을 정점까지 끌어올린다. 인물이 느끼는 분노·허탈·우울·수치·욕망·공포를 해설하지 말고, 몸의 반응, 행동의 과잉이나 멈춤, 말의 어긋남과 침묵, 내면 목소리로 끝까지 밀어붙인다. 곧바로 진정시키거나 화해로 봉합하지 않는다. 사건은 바꾸지 않는다.',
+    '건너뛴 장면 펼치기': '요약·암전·생략으로 건너뛴 순간(성, 폭력, 죽음, 결별, 폭로 등)을 장면 그대로 펼쳐 쓴다. 독자가 그 순간을 인물과 함께 통과하게 한다. 앞뒤 사건은 바꾸지 않는다.',
   };
   T.sceneAction = (work, o) => compose({ role: o.action === '대화 재작성' || o.action === '설명 삭제' ? '문장편집자' : '소설가', aiTells: true, style: styleGuide(work),
     task: `아래 장면에 "${o.action}"을 수행한다. ${SCENE_ACTIONS[o.action]}${o.pov ? ' 목표 시점: ' + o.pov + '.' : ''}\n원칙:\n${REVISE_PRINCIPLES}`,
@@ -1342,7 +1386,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     sections: [{ tag: 'REPORT', text: o.report }, { tag: 'AUTHOR_OBJECTION', text: o.objection }, { tag: 'MANUSCRIPT_EXCERPT', text: o.excerpt }],
     format: '다음 형식의 일반 글로 쓴다: 1) 인정하는 부분과 수정되는 평가 2) 유지하는 부분과 그 근거(원고 속 장면·문장 인용) 3) 수정 후 점수가 달라진다면 항목별 새 점수.' });
 
-  return { GENRE_CONVENTIONS, AUTHOR_PROFILE_DEFAULT, PASSES, SCENE_ACTIONS, editSystem, PROMPT_VERSION, COMMON, AI_TELLS, aiTellsText, STYLE_PRESETS, POV_TEXT, styleGuide, ROLES, LEVELS, AUTOMATION, JUDGE_ANCHORS, JUDGE_DISCLAIMER, compose, fence, briefText, T };
+  return { DEFAULT_INTENSITY, intensityOf, intensityGuide, MATURITY_TEXT, GENRE_CONVENTIONS, AUTHOR_PROFILE_DEFAULT, PASSES, SCENE_ACTIONS, editSystem, PROMPT_VERSION, COMMON, AI_TELLS, aiTellsText, STYLE_PRESETS, POV_TEXT, styleGuide, ROLES, LEVELS, AUTOMATION, JUDGE_ANCHORS, JUDGE_DISCLAIMER, compose, fence, briefText, T };
 });
 
 </script>
@@ -1401,7 +1445,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     if (!isS(o.synopsis) || !o.synopsis.trim()) e.push('synopsis 누락');
     if (!isA(o.characters) || !o.characters.length) e.push('characters 누락'); else o.characters.forEach((c) => { if (!c || !isS(c.name)) e.push('인물 이름 누락'); });
     if (!isA(o.chapters) || !o.chapters.length) e.push('chapters 누락');
-    else o.chapters.forEach((c, i) => { if (!isO(c) || !isS(c.title)) e.push(`${i + 1}장 title 누락`); else { c.no = i + 1; if (!isA(c.keyEvents)) c.keyEvents = []; if (!isS(c.summary)) c.summary = ''; if (!isA(c.scenes) || !c.scenes.length) c.scenes = [{ summary: c.summary, targetChars: +c.targetChars || 0 }]; c.scenes.forEach((s) => { if (!isS(s.summary)) s.summary = ''; s.targetChars = +s.targetChars || 0; }); c.targetChars = +c.targetChars || 0; } });
+    else o.chapters.forEach((c, i) => { if (!isO(c) || !isS(c.title)) e.push(`${i + 1}장 title 누락`); else { c.no = i + 1; if (!isA(c.keyEvents)) c.keyEvents = []; if (!isS(c.summary)) c.summary = ''; if (!isA(c.scenes) || !c.scenes.length) c.scenes = [{ summary: c.summary, targetChars: +c.targetChars || 0 }]; c.scenes.forEach((s) => { if (!isS(s.summary)) s.summary = ''; if (!isS(s.emotion)) s.emotion = ''; s.targetChars = +s.targetChars || 0; }); c.targetChars = +c.targetChars || 0; } });
     ['relations', 'events', 'twists'].forEach((k) => { if (!isA(o[k])) o[k] = []; });
     return e;
   };
@@ -1416,7 +1460,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   V.styleCheck = (o) => { if (!isO(o) || !isA(o.inconsistent)) return ['inconsistent 누락']; return []; };
   V.sceneMap = (o) => { if (!isO(o) || !isA(o.scenes)) return ['scenes 누락']; o.scenes = o.scenes.filter(isO).map((s) => ({ target: String(s.target || ''), source: String(s.source || ''), relation: ['유지', '변경', '삭제', '신규'].includes(s.relation) ? s.relation : '변경', coreChange: !!s.coreChange, note: s.note || '' })); return []; };
   V.edits = (o) => { if (!isO(o) || !isA(o.edits)) return ['edits 누락']; if (!isA(o.notes)) o.notes = []; o.edits = o.edits.filter((e) => isO(e) && isS(e.old) && isS(e.new)).map((e) => ({ old: e.old, new: e.new, tag: isS(e.tag) ? e.tag : '', why: isS(e.why) ? e.why : '' })); o.notes = o.notes.filter(isS); return []; };
-  V.diagEdits = (o) => { if (!isO(o) || !isA(o.problems)) return ['problems 누락']; if (!isA(o.seedMap)) o.seedMap = []; if (!isA(o.notes)) o.notes = []; const cats = ['해설', '반복', '주저동작', '소품', '어휘']; o.problems = o.problems.filter((p) => isO(p) && isS(p.quote)).map((p) => ({ category: cats.includes(p.category) ? p.category : '해설', quote: p.quote, note: isS(p.note) ? p.note : '', count: isN(+p.count) ? +p.count : null })); o.seedMap = o.seedMap.filter((x) => isO(x) && isS(x.seed)).map((x) => ({ seed: x.seed, harvest: isS(x.harvest) && x.harvest ? x.harvest : null, note: isS(x.note) ? x.note : '' })); return []; };
+  V.diagEdits = (o) => { if (!isO(o) || !isA(o.problems)) return ['problems 누락']; if (!isA(o.seedMap)) o.seedMap = []; if (!isA(o.notes)) o.notes = []; const cats = ['해설', '반복', '주저동작', '소품', '어휘', '감정평탄']; o.problems = o.problems.filter((p) => isO(p) && isS(p.quote)).map((p) => ({ category: cats.includes(p.category) ? p.category : '해설', quote: p.quote, note: isS(p.note) ? p.note : '', count: isN(+p.count) ? +p.count : null })); o.seedMap = o.seedMap.filter((x) => isO(x) && isS(x.seed)).map((x) => ({ seed: x.seed, harvest: isS(x.harvest) && x.harvest ? x.harvest : null, note: isS(x.note) ? x.note : '' })); return []; };
   V.linkCheck = (o) => { if (!isO(o)) return ['객체가 아닙니다']; o.ok = !!o.ok; if (!isA(o.issues)) o.issues = []; o.issues = o.issues.filter(isO).map((i) => ({ where: i.where || '', problem: i.problem || '', quote: i.quote || '' })); return []; };
   V.period = (o) => { if (!isO(o) || !isA(o.items)) return ['items 누락']; const cats = ['확인됨', '추정', '미확인', '시대착오']; o.items = o.items.filter((i) => isO(i) && isS(i.quote)).map((i) => ({ category: cats.includes(i.category) ? i.category : '미확인', quote: i.quote, claim: i.claim || '', basis: i.basis || '', suggestion: i.suggestion || '' })); return []; };
   const JUDGE_KEYS = ['완성도', '신선함', '문장력', '인물 생동감', '결말의 힘'];
@@ -1474,10 +1518,10 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     if (found.length !== want.length || found.some((n, i) => n !== want[i])) return null;
     return text.replace(/⟦잠금(\d+)⟧/g, (s, n) => locks[+n - offset - 1]);
   }
-  function driftOk(oldText, newText, level) {
+  function driftOk(oldText, newText, level, grow) {
     const L = P.LEVELS[level]; if (!L) return true;
     const a = Math.max(1, C.countNoSpaces(oldText)), b = C.countNoSpaces(newText), r = b / a;
-    return r >= L.min && r <= L.max;
+    return r >= L.min && r <= L.max * (grow || 1);
   }
   const chapText = (ver, i) => (ver.chapters[i] ? C.chapterText(ver.chapters[i]) : '');
 
@@ -1729,7 +1773,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
         st.endedAt = new Date().toISOString(); st.calls += engine.stats.calls - callsBefore;
         await save(job);
       }
-      const incomplete = job.steps.some((s) => s.status === 'refused' || s.status === 'skipped');
+      const incomplete = job.steps.some((s) => s.status === 'refused' || s.status === 'skipped') || (job.report.unprocessed || []).length > 0;
       job.status = incomplete ? 'partial' : 'done';
       if (ctx.resultVer) { ctx.resultVer.ai = Object.assign(ctx.resultVer.ai || {}, { status: incomplete ? 'incomplete' : 'complete' }); await ctx.saveVer(); }
       await save(job);
@@ -1837,12 +1881,22 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
       const target = Math.max(200, scenes[k].targetChars || Math.round(ch.targetChars / scenes.length));
       const baseArgs = { chapterNo: i + 1, chapterTitle: ch.title, sceneNo: k + 1, sceneTotal: scenes.length, targetChars: target, isFirst: k === 0 && i === 0, isLast: k === scenes.length - 1 };
       let text = '';
-      const r = await ctx.call({ role: '소설가', task: 'writeScene', label: `${i + 1}장 ${k + 1}/${scenes.length}`, prompt: P.T.writeScene(work, Object.assign(baseArgs, { bible: bibleText(work, { maxChars: 4500, upTo: i }), chapterPlan: `${ch.title} — 목표: ${ch.goal || ''}\n요약: ${ch.summary}\n핵심 사건: ${(ch.keyEvents || []).join('; ')}\n시점 인물: ${ch.pov || ''}`, scenePlan: scenes[k].summary, prevSummary: sums, tail: prevTail })) });
+      const scenePlan = scenes[k].summary + (scenes[k].emotion ? `\n정서적 정점: ${scenes[k].emotion}` : '');
+      const wsPrompt = P.T.writeScene(work, Object.assign(baseArgs, { bible: bibleText(work, { maxChars: 4500, upTo: i }), chapterPlan: `${ch.title} — 목표: ${ch.goal || ''}\n요약: ${ch.summary}\n핵심 사건: ${(ch.keyEvents || []).join('; ')}\n시점 인물: ${ch.pov || ''}`, scenePlan, prevSummary: sums, tail: prevTail }));
+      let r;
+      try { r = await ctx.call({ role: '소설가', task: 'writeScene', label: `${i + 1}장 ${k + 1}/${scenes.length}`, prompt: wsPrompt }); }
+      catch (e) {
+        // 모델이 장면 쓰기를 거부하면: 설정에 따라 사건은 그대로 두고 가장 수위 높은 묘사만 암시로 바꿔 한 번 더 시도한다.
+        if (e.code !== 'refused' || P.intensityOf(work).soften === false) throw e;
+        r = await ctx.call({ role: '소설가', task: 'writeScene', label: `${i + 1}장 ${k + 1}/${scenes.length} (수위 조정 재시도)`, prompt: wsPrompt + '\n\n[재요청] 직전 요청을 모델이 처리하지 않았다. 사건과 감정의 크기는 그대로 두고, 가장 수위가 높은 묘사만 암시·생략·결과 묘사로 바꿔 장면을 끝까지 완성한다.' });
+        (ctx.job.report.toned = ctx.job.report.toned || []).push({ chapter: i + 1, scene: k + 1 });
+        ctx.warn(`${i + 1}장 ${k + 1}번째 장면은 모델이 처음 요청을 처리하지 않아 수위를 낮춰 다시 썼습니다. 원하는 수위로 직접 고쳐 쓰세요.`);
+      }
       text = cleanProse(r.text).text;
       let guard = 0, trunc = r.truncated || looksTruncated(text);
       while (trunc && guard < 2) {
         guard++;
-        const r2 = await ctx.call({ role: '소설가', task: 'continue', label: `${i + 1}장 ${k + 1} 이어쓰기`, prompt: P.T.continueText(work, { scenePlan: scenes[k].summary, tail: lastChars(text, 900) }) });
+        const r2 = await ctx.call({ role: '소설가', task: 'continue', label: `${i + 1}장 ${k + 1} 이어쓰기`, prompt: P.T.continueText(work, { scenePlan, tail: lastChars(text, 900) }) });
         const add = cleanProse(r2.text).text; text = text + (add.startsWith('\n') ? '' : '\n') + add;
         trunc = r2.truncated || looksTruncated(text);
       }
@@ -1875,17 +1929,21 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const text = C.chapterText(ver.chapters[i]);
     if (!text.trim()) return;
     if (!rv.issues) {
-      const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 자동 검토`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장 초고`, bible: bibleText(work, { upTo: i + 1 }), text, focus: '인물 행동의 개연성, 사건 연결, 대사의 인물 적합성, 불필요한 설명, 장면 반복, 결말이 갑작스럽거나 작위적인지, 분량을 중점으로 본다.' }) });
+      const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 자동 검토`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장 초고`, bible: bibleText(work, { upTo: i + 1 }), text, focus: '인물 행동의 개연성, 사건 연결, 대사의 인물 적합성, 불필요한 설명, 장면 반복, 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(type은 "감정"), 결말이 갑작스럽거나 작위적인지, 분량을 중점으로 본다.' }) });
       rv.issues = r.data.issues; rv.aiTells = r.data.aiTells; await ctx.saveJob();
     }
     const serious = rv.issues.filter((x) => x.severity !== '경미');
     if (serious.length && !rv.fixed) {
       const paras = ver.chapters[i].paragraphs, lk = lockify(paras);
-      const r = await ctx.call({ role: '문장편집자', task: 'revise', label: `${i + 1}장 자동 검토 반영`, prompt: P.T.revise(work, { level: 3, automation: '균형형', label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), before: '', after: '', issues: serious, plan: '', extra: '발견된 문제를 해결하되 분량(±15%)과 사건 흐름은 유지한다.', text: lk.lines.join('\n') }) });
+      let r;
+      try { r = await ctx.call({ role: '문장편집자', task: 'revise', label: `${i + 1}장 자동 검토 반영`, prompt: P.T.revise(work, { level: 3, automation: '균형형', label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), before: '', after: '', issues: serious, plan: '', extra: '발견된 문제를 해결하되 분량(±15%)과 사건 흐름은 유지한다.', text: lk.lines.join('\n') }) }); }
+      catch (e) { if (e.code !== 'refused') throw e; ctx.warn(`${i + 1}장 자동 검토 반영을 모델이 처리하지 않아 초고를 그대로 두었습니다.`); r = null; }
+      if (!r) { rv.fixed = false; } else {
       let out = cleanProse(r.text).text;
       const restored = restoreLocks(out, lk.locks, 0);
-      if (restored != null && !r.truncated && !looksTruncated(out) && driftOk(C.chapterText(ver.chapters[i]), restored, 3)) { ver.chapters[i].paragraphs = applyRevision(paras, restored, 'ai'); rv.fixed = true; await ctx.saveVer(); }
+      if (restored != null && !r.truncated && !looksTruncated(out) && driftOk(C.chapterText(ver.chapters[i]), restored, 3, (+P.intensityOf(work).emotion || 0) >= 7 ? 1.3 : 1)) { ver.chapters[i].paragraphs = applyRevision(paras, restored, 'ai'); rv.fixed = true; await ctx.saveVer(); }
       else ctx.warn(`${i + 1}장 자동 검토 반영 결과가 기준(분량·잠금·끝맺음)을 지키지 못해 쓰지 않았습니다. 지적 사항은 보고서에 남습니다.`);
+      }
     }
     ctx.job.report.reviews = ctx.job.report.reviews || []; ctx.job.report.reviews[i] = { chapter: i + 1, issues: rv.issues.length, serious: serious.length, fixed: !!rv.fixed };
     await ctx.saveJob();
@@ -1915,7 +1973,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const S = ctx.job.state.chapters; const state = S[i] = S[i] || {};
     let text = C.chapterText(base.chapters[i]);
     if (bytes(text) > 180000) { text = text.slice(0, 50000); ctx.warn(`${i + 1}장이 너무 길어 앞 50,000자만 진단했습니다.`); }
-    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text, focus: ctx.job.params.focus || '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 불필요한 설명, 결말의 필연성을 본다.', notes: work.todo }) });
+    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text, focus: ctx.job.params.focus || '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 불필요한 설명, 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(type은 "감정"), 결말의 필연성을 본다.', notes: work.todo }) });
     state.issuesBefore = r.data.issues; state.aiTells = r.data.aiTells; state.summary = r.data.summary;
   };
   HANDLERS.strategy = async (ctx) => {
@@ -1935,6 +1993,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const size = level === 5 ? ctx.cfg.reviseChunkChars5 : ctx.cfg.reviseChunkChars;
     const chunks = chunkParas(lk.lines, size);
     const outChunks = []; let lockSeen = 0; const origText = C.chapterText(ver.chapters[i]);
+    const grow = level >= 2 && level <= 3 && (+P.intensityOf(work).emotion || 0) >= 7 ? 1.3 : 1; // 감정을 펼치려면 분량이 늘 수 있다
     let plan = opts.plan || '';
     const notes = [];
     for (let k = 0; k < chunks.length; k++) {
@@ -1944,12 +2003,14 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
       let attempt = 0, good = null, why = '';
       while (attempt < 2 && good == null) {
         const extra = attempt === 0 ? base.extra : (base.extra + ' [재요청] 직전 결과가 기준을 지키지 못했다: ' + why + ' 분량과 잠금 표지를 반드시 지킨다.').trim();
-        const r = await ctx.call({ role: level >= 4 ? '소설가' : '문장편집자', task: 'revise', label: base.label + ' 개고' + (attempt ? '(재시도)' : ''), prompt: P.T.revise(work, Object.assign({}, base, { extra })) });
+        let r;
+        try { r = await ctx.call({ role: level >= 4 ? '소설가' : '문장편집자', task: 'revise', label: base.label + ' 개고' + (attempt ? '(재시도)' : ''), prompt: P.T.revise(work, Object.assign({}, base, { extra })) }); }
+        catch (e) { if (e.code !== 'refused') throw e; why = '모델이 이 부분의 처리를 거부했다.'; ctx.job.report.unprocessed.push({ step: `${base.label} 개고`, reason: '모델이 처리를 거부해 원문을 유지함' }); break; }
         const out = cleanProse(r.text).text;
         const restored = restoreLocks(out, lk.locks.slice(lockSeen, lockSeen + nLocks), lockSeen);
         if (r.truncated || looksTruncated(out)) why = '끝맺지 못하고 끊겼다.';
         else if (restored == null) why = '잠금 표지가 빠지거나 순서가 바뀌었다.';
-        else if (!driftOk(text.replace(/⟦잠금\d+⟧/g, '가'), out.replace(/⟦잠금\d+⟧/g, '가'), level)) why = `분량이 ${P.LEVELS[level].name} 범위를 벗어났다.`;
+        else if (!driftOk(text.replace(/⟦잠금\d+⟧/g, '가'), out.replace(/⟦잠금\d+⟧/g, '가'), level, grow)) why = `분량이 ${P.LEVELS[level].name} 범위를 벗어났다.`;
         else good = restored;
         attempt++;
       }
@@ -1988,7 +2049,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const work = await ctx.getWork(), ver = await ctx.loadResult(), max = (job.params.loop && job.params.loop.max) || 2;
     const newText = C.chapterText(ver.chapters[i]);
     // 수정 의도를 모르는 별도 호출로 다시 진단한다(자기 평가 편향 방지).
-    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 독립 재진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text: newText, focus: '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 불필요한 설명, 결말의 필연성을 본다.' }) });
+    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 독립 재진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text: newText, focus: '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 불필요한 설명, 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(type은 "감정"), 결말의 필연성을 본다.' }) });
     const prevIssues = (st.iter > 1 ? state.issuesNow : state.issuesBefore) || [];
     const next = r.data.issues.map((x, k) => Object.assign({}, x, { id: 'N' + (k + 1) }));
     let trk = { previous: [], newIssueIds: [] };
@@ -2141,7 +2202,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const rejectedList = (work.rejectedEdits || []).slice(-40).map((r) => ({ old: r.old, new: r.new }));
     const rejectedKeys = new Set((work.rejectedEdits || []).map((r) => C.editKey(r.old, r.new)));
     const words = C.manuscriptWordSet(base);
-    const maxEdits = J.params.maxEdits || 8;
+    const maxEdits = Math.min(J.params.maxEdits || 8, def.maxEdits || 99);
     const parts = chText.length <= 8000 ? [ch.paragraphs.map((p) => p.text)] : chunkParas(ch.paragraphs.map((p) => p.text), 6000);
     for (let k = 0; k < parts.length; k++) {
       const text = parts[k].join('\n');
@@ -2277,7 +2338,9 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const before = lastChars(ch.paragraphs.slice(0, o.start).map((p) => p.text).join('\n') || (o.chapterIndex > 0 ? C.chapterText(ver.chapters[o.chapterIndex - 1]) : ''), 700);
     const after = clip(ch.paragraphs.slice(o.end + 1).map((p) => p.text).join('\n') || (ver.chapters[o.chapterIndex + 1] ? C.chapterText(ver.chapters[o.chapterIndex + 1]) : ''), 500);
     const origText = paras.map((p) => p.text).join('\n');
-    const r = await engine.call({ role: o.action === '대화 재작성' || o.action === '설명 삭제' ? '문장편집자' : '소설가', task: 'scene', label: o.action, signal: o.signal, prompt: P.T.sceneAction(work, { action: o.action, pov: o.pov, bible: bibleText(work, { upTo: o.chapterIndex + 1, maxChars: 3000 }), before, after, extra: o.extra, text: lk.lines.join('\n') }) });
+    let r;
+    try { r = await engine.call({ role: o.action === '대화 재작성' || o.action === '설명 삭제' ? '문장편집자' : '소설가', task: 'scene', label: o.action, signal: o.signal, prompt: P.T.sceneAction(work, { action: o.action, pov: o.pov, bible: bibleText(work, { upTo: o.chapterIndex + 1, maxChars: 3000 }), before, after, extra: o.extra, text: lk.lines.join('\n') }) });
+    } catch (e) { if (e.code === 'refused') throw new AIError('refused', 'Claude가 이 장면 작업을 처리하지 않았습니다. 추가 지시로 방향을 바꾸거나, 그 대목은 직접 써 주세요.'); throw e; }
     const out = cleanProse(r.text).text;
     if (r.truncated || looksTruncated(out)) throw new AIError('transform_error', '결과가 끝맺지 못하고 끊겼습니다. 장면을 더 짧게 잡거나 다시 시도하세요.');
     const restored = restoreLocks(out, lk.locks, 0);
@@ -2334,13 +2397,17 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     if (!sample) { toast('이 환경에서는 AI를 사용할 수 없습니다.', 'err'); return job; }
     const engine = A.createEngine({ sample, config: cfgFromPrefs() });
     try { const lim = sample.limits ? await sample.limits() : null; if (lim && lim.modelTiers) engine.setAllowedTiers(lim.modelTiers); } catch (e) { /* 기본 등급 사용 */ }
-    const runner = A.createRunner({ engine, storage: N.storage, getWork: async (id) => { const w = await N.getWork(id); w.__profile = profileFor(w); return w; }, updateWork: N.updateWork, onEvent: (e) => { U.job = e.job; refreshJobUI(); } });
+    const runner = A.createRunner({ engine, storage: N.storage, getWork: async (id) => { const w = await N.getWork(id); w.__profile = profileFor(w); w.__intensity = intensityFor(w); return w; }, updateWork: N.updateWork, onEvent: (e) => { U.job = e.job; refreshJobUI(); } });
     U.running = true; U.runs = (U.runs || 0) + 1; U.ctl = new AbortController(); U.job = job; U.t0 = Date.now(); refreshJobUI(true);
     U.timer = setInterval(() => refreshJobUI(), 1000);
     try { await runner.run(job, { signal: U.ctl.signal }); }
     catch (e) { job.status = 'failed'; job.pausedReason = '예기치 않은 오류: ' + ((e && e.message) || e); try { await N.storage.putJob(job); } catch (_) { /* 저장 실패는 화면에만 표시 */ } }
     finally { U.running = false; U.ctl = null; clearInterval(U.timer); }
     await learnAvg(job);
+    if (job.resultVersionId && ['done', 'partial'].includes(job.status) && (job.type === 'draft' || (job.type === 'oneclick' && job.chainTag === 'wizard'))) {
+      // 초고를 쓰고도 작품이 빈 "작업본 1"을 가리켜 집필 공간에 아무것도 안 보이던 문제를 막는다.
+      await N.adoptVersion(job.workId, job.resultVersionId);
+    }
     await N.afterVersionsChanged(); await N.loadWorks();
     refreshJobUI(true); notifyDone(job);
     if (job.status === 'done' && job.chainTag === 'wizard') await continueChain(job);
@@ -2430,7 +2497,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   }
   async function openResult(job) {
     const v = await N.storage.getVersion(job.resultVersionId); if (!v) { toast('결과 버전을 찾을 수 없습니다.', 'err'); return; }
-    if (v.workId !== (S.work && S.work.id)) { await N.openWork(v.workId); return; }
+    if (v.workId !== (S.work && S.work.id)) { await N.openWork(v.workId, null, 'write', v.id); return; }
     await N.openVersion(v.id); N.go('write');
   }
 
@@ -2444,6 +2511,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
       h('div', { class: 'grid2' },
         h('label', { class: 'fld' }, '한 번에 쓰게 할 장면 길이(자)', h('input', { type: 'number', min: 800, max: 6000, step: 100, value: p.chunkChars, onchange: (e) => { p.chunkChars = Math.min(6000, Math.max(800, +e.target.value || 2800)); savePrefs(); } })),
         h('label', { class: 'fld' }, '자기 교정 최대 반복', h('select', { onchange: (e) => { p.loopMax = +e.target.value; savePrefs(); } }, [1, 2, 3].map((n) => h('option', { value: n, selected: p.loopMax === n }, n + '회'))))),
+      h('div', { class: 'card', style: 'padding:12px' }, intensityEditor(intensityDefaults(), savePrefs, '새 작품의 기본 정서 강도·수위')),
       h('label', { class: 'fld' }, '기본 자동화 정도', h('select', { onchange: (e) => { p.automation = e.target.value; savePrefs(); } }, AUTOS.map((a) => h('option', { value: a, selected: p.automation === a }, a + ' — ' + P.AUTOMATION[a])))),
       h('div', { class: 'small muted' }, `프롬프트 버전 ${P.PROMPT_VERSION}. 출력 길이에는 상한이 있어 긴 글은 장면·묶음 단위로 나눠 호출합니다. 호출이 너무 잦으면 한도에 걸려 작업이 멈출 수 있고, 그때는 “이어서 진행”을 누르면 됩니다.`));
   }
@@ -2473,7 +2541,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   const FORM_PRESET = { 엽편: [8, 1], 단편: [60, 4], 중편: [200, 10], 장편: [500, 12], '연재(회차)': [120, 12] };
   const STYLE_NAMES = Object.keys(P.STYLE_PRESETS);
   const POVS = Object.keys(P.POV_TEXT);
-  const defaultForm = () => ({ title: '', keywords: '', storyline: '', form: '단편', genres: ['순문학(현실주의)'], unit: 'sheets', amount: 60, chapterCount: 4, pov: '3인칭 제한', tense: '과거형', style: '한국적 현실주의', styleFree: '', tone: { weight: 5, humor: 4, tension: 5 }, era: '', place: '', season: '', ending: 'AI에게 맡김', forbidden: '', mode: 'step', polish: false, sampleText: '', fingerprint: '' });
+  const defaultForm = () => ({ intensity: Object.assign({}, P.DEFAULT_INTENSITY), title: '', keywords: '', storyline: '', form: '단편', genres: ['순문학(현실주의)'], unit: 'sheets', amount: 60, chapterCount: 4, pov: '3인칭 제한', tense: '과거형', style: '한국적 현실주의', styleFree: '', tone: { weight: 5, humor: 4, tension: 5 }, era: '', place: '', season: '', ending: 'AI에게 맡김', forbidden: '', mode: 'step', polish: false, sampleText: '', fingerprint: '' });
   const saveWiz = () => N.storage.setMeta('wizard', { stage: U.wiz.stage, workId: U.wiz.workId, chain: U.wiz.chain, form: U.wiz.form }).catch(() => {});
   const resetWizard = () => { U.wiz = { stage: 'form', workId: null, chain: [], form: U.wiz.form || defaultForm() }; saveWiz(); };
   function makeBrief(F) {
@@ -2540,6 +2608,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
       h('div', { class: 'grid2' }, tone('weight', '무게감'), tone('humor', '유머 비중')), tone('tension', '긴장도'),
       h('div', { class: 'grid2' }, inp('era', '배경: 시대'), inp('place', '배경: 장소')), inp('season', '배경: 계절'),
       sel('ending', '결말 방향', ['AI에게 맡김', '열린 결말', '닫힌 결말', '반전']), inp('forbidden', '쓰지 말아야 할 장치·소재·표현', { rows: 2 }),
+      h('div', { class: 'card', style: 'padding:12px' }, intensityEditor(F.intensity || (F.intensity = Object.assign({}, intensityDefaults())), keep, '정서 강도·수위')),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '진행 방식'),
         h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'wizmode', checked: F.mode === 'step', onchange: () => setMode('step') }), '단계별 확인 — 구상과 시놉시스·구조를 직접 고친 뒤 초고를 씁니다 (권장)'),
         h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'wizmode', checked: F.mode === 'auto', onchange: () => setMode('auto') }), '완전 자동 — 구상부터 초고까지 멈추지 않고 진행'),
@@ -2551,7 +2620,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     if (!F.storyline.trim() && !F.keywords.trim()) { toast('키워드나 스토리라인 중 하나는 적어 주세요.', 'err'); return; }
     if (U.running) { toast('AI 작업이 진행 중입니다.', 'err'); return; }
     const brief = makeBrief(F);
-    const work = N.defaultWork({ title: F.title.trim() || '제목 없음 (AI 구상)', genre: F.genres.includes('역사') ? '역사소설' : F.form === '중편' ? '중편' : F.form === '장편' || F.form === '연재(회차)' ? '장편' : '단편', status: '구상', brief, aiGenerated: true, automation: '적극형', styleFingerprint: F.fingerprint, bible: {}, memo: 'AI 새 작품 마법사로 만든 작품입니다.' });
+    const work = N.defaultWork({ title: F.title.trim() || '제목 없음 (AI 구상)', genre: F.genres.includes('역사') ? '역사소설' : F.form === '중편' ? '중편' : F.form === '장편' || F.form === '연재(회차)' ? '장편' : '단편', status: '구상', brief, aiGenerated: true, automation: '적극형', styleFingerprint: F.fingerprint, bible: {}, intensity: Object.assign({}, intensityDefaults(), F.intensity || {}), memo: 'AI 새 작품 마법사로 만든 작품입니다.' });
     const job = A.buildJob('phase', work, { phases: ['idea'] });
     const chain = F.mode === 'auto' ? ['design', 'draft'].concat(F.polish ? ['oneclick'] : []) : [];
     const est = F.mode === 'auto' ? chainEstimateJob(F, brief) : job;
@@ -2560,7 +2629,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     await N.storage.putVersion(v); await N.storage.putWork(work); await N.loadWorks();
     U.wiz.workId = work.id; U.wiz.stage = 'idea'; U.wiz.chain = chain; saveWiz();
     if (chain.length) job.chainTag = 'wizard';
-    N.render(); await N.storage.putJob(job); await execJob(job); N.render();
+    await N.openWork(work.id, null, 'wizard'); await N.storage.putJob(job); await execJob(job); N.render();
   }
   async function continueChain(prev) {
     const W = U.wiz; if (W.workId !== prev.workId) return;
@@ -2647,13 +2716,17 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   async function doneStage(work) {
     const j = await draftJobOf(work); const oc = (await N.storage.listJobs(work.id)).filter((x) => x.type === 'oneclick').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const lengths = j && j.report && j.report.lengths;
+    const finalId = () => (oc && oc.resultVersionId && ['done', 'partial'].includes(oc.status) ? oc.resultVersionId : j && j.resultVersionId) || null;
     return h('div', { class: 'card stack' }, h('h2', {}, '초고가 만들어졌습니다'),
       h('div', { class: 'muted' }, '이것은 “초고”입니다. 자동 검토를 거쳤지만 완성작이 아니므로, 직접 읽고 고치거나 AI 개고·원클릭 완성으로 이어가세요.'),
       lengths ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl', style: 'min-width:0' }, h('thead', {}, h('tr', {}, h('th', {}, '장'), h('th', { class: 'num' }, '목표'), h('th', { class: 'num' }, '실제'))), h('tbody', {}, lengths.map((l) => h('tr', {}, h('td', {}, l.chapter + '장'), h('td', { class: 'num' }, fmt(l.target)), h('td', { class: 'num', style: l.actual < l.target * 0.7 || l.actual > l.target * 1.4 ? 'color:var(--warn-fg);font-weight:600' : '' }, fmt(l.actual))))))) : null,
       j && j.report.final && j.report.target ? h('div', { class: 'small' }, `전체 ${fmt(j.report.final.chars)}자 / 목표 ${fmt(j.report.target)}자 (${Math.round(j.report.final.ratio * 100)}%)`) : null,
       j && j.report.unprocessed.length ? h('div', { class: 'banner danger' }, '처리되지 못한 장: ' + j.report.unprocessed.map((u) => u.step).join(', ')) : null,
       oc ? h('div', { class: 'banner info' }, `원클릭 AI 완성(${STATUS_TXT[oc.status]})까지 실행했습니다. 완성본은 “AI 작업실”의 작업 목록에서 열 수 있습니다.`) : null,
-      h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: async () => { const dj = j && j.resultVersionId; if (dj) await N.updateWork(work.id, (w) => { w.currentVersionId = dj; }); await N.openWork(work.id); } }, '집필 공간에서 열기'), h('button', { class: 'btn', onclick: () => N.openWork(work.id, null, 'ai') }, 'AI 개고·원클릭 완성으로 이어가기'), j ? h('button', { class: 'btn', onclick: () => showReport(j) }, '집필 보고서') : null));
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn primary', onclick: async () => { const t = finalId(); if (t) await N.adoptVersion(work.id, t); await N.openWork(work.id, null, 'write', t); } }, oc && oc.resultVersionId ? '완성본을 집필 공간에서 열기' : '초고를 집필 공간에서 열기'),
+        oc && oc.resultVersionId && j && j.resultVersionId ? h('button', { class: 'btn', onclick: () => N.openWork(work.id, null, 'write', j.resultVersionId) }, '원래 초고 열기') : null,
+        h('button', { class: 'btn', onclick: async () => { const t = finalId(); if (t) await N.adoptVersion(work.id, t); await N.openWork(work.id, null, 'ai', t); } }, 'AI 개고·원클릭 완성으로 이어가기'), j ? h('button', { class: 'btn', onclick: () => showReport(j) }, '집필 보고서') : null));
   }
 
   /* ───────────── AI 작업실 (작품을 연 상태) ───────────── */
@@ -2691,7 +2764,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const extra = h('textarea', { class: 'field', rows: 2, 'aria-label': '추가 지시', placeholder: '예: 2장의 대화를 더 길게 이어서, 설명은 줄여 주세요.' }); extra.value = R.extra; extra.addEventListener('input', () => { R.extra = extra.value; });
     return h('div', { class: 'card stack' }, h('h2', {}, 'AI 자동 개고'),
       h('div', { class: 'small muted' }, '원고를 읽고 문제를 진단한 뒤 실제로 고쳐 쓴 새 버전을 만듭니다. 수정 근거는 보고서에, 변경은 비교 화면에서 단락별로 되돌릴 수 있습니다.'),
-      h('label', { class: 'fld' }, '기준 버전', base),
+      h('label', { class: 'fld' }, '기준 버전', base), intensitySummary(S.work),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '개고 수준'), ...[1, 2, 3, 4, 5].map((n) => h('label', { class: 'chk', style: 'align-items:flex-start' }, h('input', { type: 'radio', name: 'revlevel', checked: R.level === n, onchange: () => { R.level = n; } }), h('span', {}, h('b', {}, `${n}. ${P.LEVELS[n].name}`), h('span', { class: 'small muted' }, ' — ' + P.LEVELS[n].rule.split('.')[0] + '.'))))),
       h('label', { class: 'fld' }, '자동화 정도', autoSel),
       h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'revscope', checked: R.scopeAll, onchange: () => { R.scopeAll = true; chBox.hidden = true; } }), '작품 전체'), h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'revscope', checked: !R.scopeAll, onchange: () => { R.scopeAll = false; chBox.hidden = false; } }), '선택한 장만'), chBox,
@@ -2852,6 +2925,29 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     if (r.judge) body.push(sec('최종 심사위원 평가', judgeEl(r.judge, { chance: false })));
   }
 
+  /* ───────────── 정서 강도·수위 ───────────── */
+  function intensityDefaults() { const p = aiPrefs(); p.intensity = Object.assign({}, P.DEFAULT_INTENSITY, p.intensity || {}); return p.intensity; }
+  function intensityFor(w) { return Object.assign({}, intensityDefaults(), (w && w.intensity) || {}); }
+  const MATURITY_LABEL = { adult: '성인 문학 — 성·폭력·죽음·중독 등 어두운 장면을 피하거나 순화하지 않음', general: '일반 — 노골적 묘사는 암시로 처리' };
+  const intensityNote = () => h('div', { class: 'small muted' }, '“성인 문학”은 이 작품이 어두운 소재를 정면으로 다루는 성인 문학이라는 맥락을 AI에 알려, 불필요한 회피·순화를 줄입니다. Claude 자체의 안전 기준을 끄지는 못합니다(예: 미성년자 관련 성적 묘사, 따라 할 수 있는 자살·무기 제조 방법 등은 쓰지 않음). 모델이 처리하지 않은 대목은 숨기지 않고 표시합니다.');
+  // target: 값을 담을 객체(작품의 intensity 또는 기본값), onChange: 저장
+  function intensityEditor(target, onChange, title) {
+    const emoLabel = (v) => `정서 강도: ${v} / 10 — ${v <= 3 ? '절제' : v <= 6 ? '보통' : v <= 8 ? '높음(감정의 파고를 끝까지)' : '극한(감정의 바닥까지)'}`;
+    const lab = h('span', {}, emoLabel(target.emotion));
+    const range = h('input', { type: 'range', min: 1, max: 10, value: target.emotion, 'aria-label': '정서 강도' });
+    range.addEventListener('input', () => { target.emotion = +range.value; lab.textContent = emoLabel(target.emotion); onChange(); });
+    return h('div', { class: 'stack', style: 'gap:8px' }, title ? h('div', { class: 'small muted', style: 'font-weight:600' }, title) : null,
+      h('label', { class: 'fld' }, lab, range),
+      h('label', { class: 'fld' }, '수위', h('select', { 'aria-label': '수위', onchange: (e) => { target.maturity = e.target.value; onChange(); } }, Object.entries(MATURITY_LABEL).map(([k, t]) => h('option', { value: k, selected: target.maturity === k }, t)))),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: target.soften !== false, 'aria-label': '거부 시 수위 조정 재시도', onchange: (e) => { target.soften = e.target.checked; onChange(); } }), '모델이 장면 쓰기를 거부하면, 사건은 그대로 두고 그 장면의 수위만 낮춰 한 번 더 시도 (초고가 빈칸으로 끊기지 않게, 보고서에 표시)'),
+      intensityNote());
+  }
+  function intensityControls(w, save) {
+    if (!w.intensity) w.intensity = Object.assign({}, intensityFor(w));
+    return h('div', { class: 'card stack', style: 'padding:12px;gap:8px' }, intensityEditor(w.intensity, save, '이 작품의 정서 강도·수위 (AI 집필·개고·장면 작업에 적용)'));
+  }
+  const intensitySummary = (w) => { const it = intensityFor(w); return h('div', { class: 'small', style: 'color:var(--accent)' }, `정서 강도 ${it.emotion}/10 · ${it.maturity === 'adult' ? '성인 문학' : '일반'} 수위 — `, h('button', { class: 'btn ghost sm', style: 'padding:0', onclick: () => { S.panelTab = 'info'; N.go('write'); } }, '작품 정보에서 바꾸기')); };
+
   /* ───────────── 문체 프로필 ───────────── */
   function profileList() {
     const p = S.prefs;
@@ -2886,7 +2982,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
     const chBox = h('div', { class: 'btn-row', hidden: E.scopeAll }, S.ver.chapters.map((c, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: E.scope.has(i), onchange: (e) => { e.target.checked ? E.scope.add(i) : E.scope.delete(i); } }), `${i + 1}장`)));
     return h('div', { class: 'card stack', style: 'border-color:var(--accent)' }, h('h2', {}, '개고 제안 — 한 줄씩 수락·거절 (편집자 모드)'),
       h('div', { class: 'small muted' }, 'AI는 원고를 다시 쓰지 않고 “바꿀 문장 / 바꾼 문장 / 이유”만 냅니다. 코드가 원문이 정확히 한 번 나오는지, 잠금 단락을 건드리지 않는지, 문장을 늘리지 않는지 검증하고, 통과한 것만 검토 화면에 올라옵니다. 수락한 것만 새 버전에 적용됩니다.'),
-      h('label', { class: 'fld' }, '기준 버전', base),
+      h('label', { class: 'fld' }, '기준 버전', base), intensitySummary(S.work),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '패스 (목적마다 따로 돌립니다)'), ...Object.entries(P.PASSES).map(([k, d]) => h('label', { class: 'chk', style: 'align-items:flex-start' }, h('input', { type: 'checkbox', checked: E.passes.has(k), onchange: (e) => { e.target.checked ? E.passes.add(k) : E.passes.delete(k); } }), h('span', {}, h('b', {}, k), h('span', { class: 'small muted' }, ' — ' + d.goal))))),
       h('div', { class: 'grid2' }, h('label', { class: 'fld' }, '한 패스·한 호출당 최대 제안 수', h('input', { type: 'number', min: 1, max: 20, value: E.maxEdits, 'aria-label': '최대 제안 수', onchange: (e) => { E.maxEdits = Math.min(20, Math.max(1, +e.target.value || 8)); } })), h('div', { class: 'small muted' }, '적게 고치는 쪽이 낫습니다. 기본 8곳.')),
       h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'editscope', checked: E.scopeAll, onchange: () => { E.scopeAll = true; chBox.hidden = true; } }), '작품 전체'), h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'editscope', checked: !E.scopeAll, onchange: () => { E.scopeAll = false; chBox.hidden = false; } }), '선택한 장만'), chBox,
@@ -3037,7 +3133,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
       st.action = action; st.busy = true; st.result = null; draw(); ctl = new AbortController();
       try {
         const engine = A.createEngine({ sample: U.sample, config: cfgFromPrefs() });
-        const work = await N.getWork(S.work.id); work.__profile = profileFor(work);
+        const work = await N.getWork(S.work.id); work.__profile = profileFor(work); work.__intensity = intensityFor(work);
         st.result = await A.sceneAction(engine, work, { ver: S.ver, chapterIndex: S.chIdx, start: st.start, end: st.end, action, pov: action === '시점 변경' ? st.pov : '', extra: st.extra, signal: ctl.signal });
       } catch (e) { if (e.code !== 'cancelled') toast('장면 작업에 실패했습니다: ' + (e.message || e.code), 'err'); }
       ctl = null; st.busy = false; draw();
@@ -3204,9 +3300,17 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   /* ───────────── 시작 ───────────── */
   async function init(app) {
     N = app; ({ h, S, $, fmt, fmtDate, toast, modal, askConfirm } = app);
-    N.views.wizard = renderWizard; N.views.ai = renderAI; N.views.proposals = renderReview; N.views.bible = renderBible; N.views.contests = renderContests; N.views.profiles = renderProfiles; N.sceneDialog = sceneDialog; N.profileSelect = profileSelect; N.hooks.settings.push(settingsCard); N.hooks.afterRender = updateStrip;
+    N.views.wizard = renderWizard; N.views.ai = renderAI; N.views.proposals = renderReview; N.views.bible = renderBible; N.views.contests = renderContests; N.views.profiles = renderProfiles; N.sceneDialog = sceneDialog; N.profileSelect = profileSelect; N.intensityControls = intensityControls; N.hooks.settings.push(settingsCard); N.hooks.afterRender = updateStrip;
     const jobs = await N.storage.listJobs();
     for (const j of jobs) if (j.status === 'running') { j.status = 'paused'; j.pausedReason = '창을 닫거나 새로고침해 중단되었습니다. 저장된 지점부터 이어서 진행할 수 있습니다.'; j.steps.forEach((s) => { if (s.status === 'running') s.status = 'pending'; }); await N.storage.putJob(j); }
+    // 이전 버전에서 만든 작품 바로잡기: 초고는 써 놓고 작품이 빈 자리표시 버전을 가리키고 있으면 초고로 연결한다.
+    for (const j of jobs.filter((x) => x.type === 'draft' && x.resultVersionId && ['done', 'partial'].includes(x.status))) {
+      try {
+        const w = await N.storage.getWork(j.workId); if (!w || w.currentVersionId === j.resultVersionId) continue;
+        const cur = w.currentVersionId ? await N.storage.getVersion(w.currentVersionId) : null;
+        if (!cur || (!cur.frozen && cur.chapters.every((c) => c.paragraphs.every((p) => !p.text.trim())))) await N.adoptVersion(j.workId, j.resultVersionId);
+      } catch (e) { /* 다음 실행 때 다시 시도 */ }
+    }
     const m = await N.storage.getMeta('wizard'); if (m) U.wiz = Object.assign(U.wiz, m);
     if (!U.wiz.form) U.wiz.form = defaultForm();
     const last = jobs.filter((j) => j.status === 'paused').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]; if (last) U.job = last;
@@ -3339,12 +3443,15 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   async function loadWorks() {
     S.works = (await S.storage.listWorks()).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   }
-  async function openWork(id, tab, view) {
+  // versionId 를 주면 그 버전을 현재 버전으로 삼아 연다(AI 결과·초고를 바로 열 때).
+  async function openWork(id, tab, view, versionId) {
     await flushAndSave();
     const w = await S.storage.getWork(id);
     if (!w) { toast('작품을 찾을 수 없습니다.', 'err'); return; }
     let metas = await S.storage.listVersionMeta(id);
-    let v = w.currentVersionId ? await S.storage.getVersion(w.currentVersionId) : null;
+    let v = versionId ? await S.storage.getVersion(versionId) : null;
+    if (v && v.workId !== id) v = null;
+    if (!v && w.currentVersionId) v = await S.storage.getVersion(w.currentVersionId);
     if (!v && metas.length) { metas.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); v = await S.storage.getVersion(metas[0].id); }
     if (!v) { v = C.makeVersion({ workId: id, label: '초고', kind: '작업본', chapters: [C.newChapter('제1장', '')] }); await S.storage.putVersion(v); metas = [verMeta(v)]; }
     w.currentVersionId = v.id; w.lastOpenedAt = C.nowIso();
@@ -3887,6 +3994,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
       h('label', { class: 'fld' }, '주요 등장인물 (문체 통계의 인물 등장 분석에 쓰입니다)', names), txt('synopsis', '줄거리', 4), txt('setting', '핵심 설정', 3), txt('todo', '집필하면서 확인할 사항', 3), txt('memo', '수정 메모', 3), txt('styleGuide', '문체 지침 (AI 작업에 쓰임. 비워 두면 “한국적 현실주의” 기본값)', 5),
       h('div', { class: 'grid2' }, txt('penName', '필명 (응모 점검용)'), txt('realName', '본명 (응모 점검용)')),
       NSApp.profileSelect ? NSApp.profileSelect(w, save) : null,
+      NSApp.intensityControls ? NSApp.intensityControls(w, save) : null,
       h('div', { class: 'small muted' }, `AI 기여 비율(현재 버전, 글자 수 기준 대략): ${Math.round(C.aiShare(S.ver) * 100)}%`),
       h('div', { class: 'small muted' }, `만든 날 ${fmtDate(w.createdAt)} · 수정 ${fmtDate(w.updatedAt)}`)));
   }
@@ -3925,6 +4033,27 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   async function openVersion(id) {
     await flushAndSave(); const v = await S.storage.getVersion(id); if (!v) { toast('버전을 불러오지 못했습니다.', 'err'); return; }
     S.ver = v; S.work.currentVersionId = id; S.cc = new Map(); S.undo = []; S.chIdx = 0; S.dirty = false; S.work.cursor = {}; await S.storage.putWork(S.work); render(); toast(`“${v.label}” 버전을 열었습니다.`);
+  }
+  // AI 작업 결과를 작품의 현재 버전으로 삼는다. 열려 있는 작품이면 화면의 버전도 바꾸고(자동 저장이 옛 버전으로 되돌리지 않게),
+  // 마법사가 만든 빈 자리표시 버전은 지운다.
+  async function adoptVersion(workId, versionId) {
+    const v = await S.storage.getVersion(versionId); if (!v || v.workId !== workId) return false;
+    const isOpen = S.work && S.work.id === workId;
+    if (isOpen) await flushAndSave();
+    const w = isOpen ? S.work : await S.storage.getWork(workId); if (!w) return false;
+    const prevId = w.currentVersionId;
+    w.currentVersionId = versionId; w.updatedAt = C.nowIso();
+    const t = v.stats || {}; w.counts = Object.assign({}, w.counts, { withSpaces: t.withSpaces || 0, noSpaces: t.noSpaces || 0, sheets: t.sheets || 0, chapters: v.chapters.length, aiShare: C.aiShare(v) });
+    if (isOpen) { S.ver = v; S.cc = new Map(); S.undo = []; S.chIdx = 0; S.dirty = false; w.cursor = {}; }
+    await S.storage.putWork(w);
+    if (prevId && prevId !== versionId) {
+      const prev = await S.storage.getVersion(prevId), metas = await S.storage.listVersionMeta(workId);
+      const empty = prev && !prev.frozen && prev.chapters.every((c) => c.paragraphs.every((p) => !p.text.trim()));
+      if (empty && !metas.some((m) => m.parentId === prevId)) await S.storage.deleteVersion(prevId);
+    }
+    if (isOpen) { S.versions = await S.storage.listVersionMeta(workId); }
+    await loadWorks();
+    return true;
   }
   async function renameVersion(m) {
     const inp = h('input', { type: 'text', value: m.label, 'aria-label': '새 이름' });
@@ -4143,7 +4272,7 @@ ${profile && profile.trim() ? profile.trim() : '(지정된 프로필 없음)'}
   /* ───────────── 다른 모듈(AI 화면)에 열어 주는 것 ───────────── */
   const NSApp = {
     S, h, $, fmt, pad, fmtDate, toast, modal, askConfirm, saveFile, go, render, openWork, loadWorks, defaultWork, flushAndSave, pickFile, importDialog, createWorkFromImport,
-    markDirty, saveNow, jumpTo, openVersion, prepEdit: () => prep(), afterStructureChange: () => afterStructureChange(), processEditor: (f) => processEditor(f), KINDS, GENRES, STATUSES, TAB, verMeta, views: {}, hooks: { settings: [] },
+    markDirty, saveNow, jumpTo, openVersion, adoptVersion, prepEdit: () => prep(), afterStructureChange: () => afterStructureChange(), processEditor: (f) => processEditor(f), KINDS, GENRES, STATUSES, TAB, verMeta, views: {}, hooks: { settings: [] },
     get storage() { return S.storage; },
     getWork: async (id) => (S.work && S.work.id === id ? JSON.parse(JSON.stringify(S.work)) : S.storage.getWork(id)),
     updateWork: async (id, fn) => { if (S.work && S.work.id === id) { fn(S.work); await S.storage.putWork(S.work); return S.work; } const w = await S.storage.getWork(id); fn(w); await S.storage.putWork(w); return w; },

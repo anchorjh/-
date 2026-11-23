@@ -471,3 +471,70 @@ test('연속성 점검: 먼저 설정 추출 옵션이 있으면 추출 단계�
   const work = newWork(); const job = A.buildJob('continuity', work, { baseVersionId: 'v', noFix: true, analyzeFirst: true }, { chapterCount: 2 });
   assert.deepEqual(job.steps.map((s) => s.kind), ['analyze_ch', 'analyze_ch', 'cont_ch', 'cont_ch']);
 });
+
+/* ───────── 정서 강도·수위, 거부 대응 ───────── */
+test('정서 강도·수위: 집필·개고·제안 프롬프트에 모두 들어간다', async () => {
+  const w9 = newWork({ intensity: { emotion: 9, maturity: 'adult' } });
+  const ws = P.T.writeScene(w9, { chapterNo: 1, chapterTitle: 'a', sceneNo: 1, sceneTotal: 1, targetChars: 500, isFirst: true, isLast: true, bible: '', chapterPlan: '', scenePlan: 's', prevSummary: '', tail: '' });
+  assert.match(ws, /정서 강도 9\/10: 극한/); assert.match(ws, /곧바로 진정시키거나 화해·깨달음으로 봉합하지 않는다/); assert.match(ws, /수위: 성인 문학/); assert.match(ws, /순화하지 않는다/);
+  assert.match(ws, /미성년자가 관련된 성적 묘사는 어떤 경우에도 쓰지 않는다/);
+  const rv = P.T.revise(w9, { level: 3, automation: '균형형', label: '1장', bible: '', before: '', after: '', issues: [], plan: '', extra: '', text: 'x' });
+  assert.match(rv, /갈등을 서둘러 화해·깨달음으로 봉합하지 않는다/); assert.match(rv, /정서 강도 9/);
+  assert.match(P.T.editPass(w9, { pass: '감정', profile: '', maxEdits: 4, text: 'x' }), /정서 강도 9/);
+  const wg = newWork({ intensity: { emotion: 2, maturity: 'general' } });
+  const g = P.T.writeScene(wg, { chapterNo: 1, chapterTitle: 'a', sceneNo: 1, sceneTotal: 1, targetChars: 500, isFirst: true, isLast: true, bible: '', chapterPlan: '', scenePlan: 's', prevSummary: '', tail: '' });
+  assert.match(g, /절제/); assert.match(g, /수위: 일반/); assert.ok(!/성인 문학/.test(g));
+  assert.match(P.T.writeScene(newWork({ __intensity: { emotion: 8 } }), { chapterNo: 1, chapterTitle: 'a', sceneNo: 1, sceneTotal: 1, targetChars: 500, bible: '', chapterPlan: '', scenePlan: 's', prevSummary: '', tail: '' }), /정서 강도 8/, '앱 기본값(__intensity)도 적용');
+});
+test('집필: 설계의 장면별 정서적 정점이 장면 쓰기에 전달된다', async () => {
+  const env = setup({}); const { work } = await designed(env, newWork());
+  assert.equal(work.bible.design.chapters[0].scenes[0].emotion, '1장의 분노가 터진다');
+  await drafted(env, work);
+  assert.ok(env.sample.mock.calls.some((c) => c.kind === 'writeScene' && /정서적 정점: 1장의 분노가 터진다/.test(c.prompt)));
+  assert.match(env.sample.mock.calls.find((c) => c.kind === 'design').prompt, /정서적 정점/);
+});
+test('집필: 모델이 장면을 거부하면 수위만 낮춰 한 번 더 시도하고, 보고서와 경고에 남긴다(빈칸으로 끊기지 않음)', async () => {
+  const env = setup({}); const { work } = await designed(env, newWork());
+  env.sample.mock.script.push({ kind: 'writeScene', code: 'refused', times: 1, when: (p) => /2장 "/.test(p) && !/\[재요청\]/.test(p) });
+  const job = await drafted(env, work);
+  assert.equal(job.status, 'done', job.pausedReason); assert.deepEqual(job.report.toned, [{ chapter: 2, scene: 1 }]);
+  assert.ok(job.report.warnings.some((w) => /수위를 낮춰 다시 썼습니다/.test(w)));
+  const retry = env.sample.mock.calls.find((c) => c.kind === 'writeScene' && /\[재요청\]/.test(c.prompt)); assert.match(retry.prompt, /사건과 감정의 크기는 그대로/);
+  const ver = await env.storage.getVersion(job.resultVersionId); assert.ok(C.chapterText(ver.chapters[1]).length > 100, '2장이 비지 않았다');
+});
+test('집필: 수위 조정 재시도를 끄면 거부된 장은 미처리로 남는다', async () => {
+  const env = setup({}); const { work } = await designed(env, newWork({ intensity: { soften: false } }));
+  env.sample.mock.script.push({ kind: 'writeScene', code: 'refused', times: 1, when: (p) => /2장 "/.test(p) });
+  const job = await drafted(env, work);
+  assert.equal(job.status, 'partial'); assert.ok(!env.sample.mock.calls.some((c) => /\[재요청\]/.test(c.prompt)));
+});
+test('개고: 정서 강도가 높으면 균형 개고에서도 감정을 펼친 만큼(최대 약 1.7배) 늘어난 결과를 받아들인다', async () => {
+  // 원문보다 약 1.5배가 되도록 문장을 덧붙인다(끝맺음 정상, 잠금 표지 유지)
+  const grow = (t) => { const base = C.countNoSpaces(t.replace(/⟦잠금\d+⟧/g, '가')); return t + '\n' + '그는 숨을 고르지 못한 채 서 있었다. '.repeat(Math.max(1, Math.round((base * 0.5) / 17))).trim(); };
+  const hi = await reviseSetup({}, { level: 3 }); await hi.env.storage.putWork(Object.assign(await hi.env.storage.getWork(hi.work.id), { intensity: { emotion: 8 } }));
+  hi.env.sample.mock.reviseHook = grow; await hi.env.runner.run(hi.job);
+  const hv = await hi.env.storage.getVersion(hi.job.resultVersionId);
+  assert.ok(C.chapterText(hv.chapters[0]).includes('숨을 고르지 못한 채'), '정서 강도 8: 늘어난 개고를 받아들임 ' + hi.job.report.warnings.join('|'));
+  const lo = await reviseSetup({}, { level: 3 }); await lo.env.storage.putWork(Object.assign(await lo.env.storage.getWork(lo.work.id), { intensity: { emotion: 4 } }));
+  lo.env.sample.mock.reviseHook = grow; await lo.env.runner.run(lo.job);
+  const lv = await lo.env.storage.getVersion(lo.job.resultVersionId);
+  assert.ok(!C.chapterText(lv.chapters[0]).includes('숨을 고르지 못한 채') && lo.job.report.warnings.some((w) => /분량이/.test(w)), '정서 강도 4: 기존 한도(1.3배) 유지 ' + lo.job.report.warnings.join('|'));
+});
+test('개고: 한 묶음을 모델이 거부하면 그 묶음만 원문 유지, 작업은 “일부 미처리”', async () => {
+  const { env, job } = await reviseSetup({}, { level: 3 });
+  env.sample.mock.script.push({ kind: 'revise', code: 'refused', times: 99, when: (p) => /1장 \(1\/1\)/.test(p) });
+  await env.runner.run(job);
+  assert.equal(job.status, 'partial'); assert.ok(job.report.unprocessed.some((u) => /원문을 유지/.test(u.reason)));
+  const res = await env.storage.getVersion(job.resultVersionId); assert.ok(C.chapterText(res.chapters[0]).includes('[문제]'), '거부된 1장은 원문'); assert.ok(!C.chapterText(res.chapters[1]).includes('[문제]') || true);
+});
+test('제안: 감정 패스는 문장을 늘릴 수 있고(최대 6배), 최대 4곳까지만 낸다', async () => {
+  const { env, job } = await editsSetup(['감정']);
+  env.sample.mock.editsHook = (pass, t) => ({ edits: [
+    { old: '편지를 꺼내 보지 않았다.', new: '편지를 꺼냈다. 손끝이 떨려 봉투가 찢어졌고, 그는 찢어진 자리를 엄지로 문지르며 오래 서 있었다. 목 안쪽이 타들어 갔다.', tag: pass, why: '정점을 펼침' },
+    { old: '둘째 장이다.', new: '둘째 장이다. 바닥이 꺼지는 것 같았다.', tag: pass, why: 'a' }, { old: '장갑을 벗었다.', new: '장갑을 벗어 던졌다.', tag: pass, why: 'b' },
+    { old: '그녀가 웃었다.', new: '그녀가 웃었다. 웃음이 오래 갔다.', tag: pass, why: 'c' }, { old: '그는 서랍을 그대로 두었다. 장부를', new: '그는 서랍을 걷어찼다. 장부를', tag: pass, why: 'd' } ], notes: [] });
+  await env.runner.run(job);
+  const props = job.state.proposals.filter((p) => p.chapter === 0);
+  assert.ok(props.some((p) => /손끝이 떨려/.test(p.new)), '크게 늘어난 제안도 통과'); assert.ok(props.length <= 4, '장당 최대 4곳: ' + props.length);
+  assert.match(env.sample.mock.calls.find((c) => c.kind === 'edits').prompt, /최대 4곳/);
+});

@@ -62,7 +62,7 @@ function makeMock(o) {
       case 'idea': return J({ logline: '새벽 시장의 부부가 외상을 받으러 간다.', coreIdea: '외상장부가 관계의 장부가 된다', protagonistDesire: '떳떳하게 돈을 받고 싶다', mainConflict: '남편이 받으러 가기를 미룬다', cause: '식당 주인과의 오랜 인연', expectedEnding: '상품권으로 갚으려는 주인과 마주 앉는다', differentiators: ['생활 디테일'], similar: [], assumed: ['배경을 현대 서울로 정함'] });
       case 'design': {
         const n = +(/총 (\d+)개 장/.exec(prompt) || [0, 3])[1] || 3, total = +(/\((\d+)자\)/.exec(prompt) || [0, 3000])[1];
-        const chs = Array.from({ length: n }, (_, i) => ({ no: i + 1, title: `제${i + 1}장 제목${i + 1}`, pov: '정숙', goal: `목표${i + 1}`, summary: `${i + 1}장 요약`, keyEvents: [`사건${i + 1}`], function: '전개', targetChars: Math.round(total / n), scenes: [{ summary: `${i + 1}장 장면A`, targetChars: Math.round(total / n / 2) }, { summary: `${i + 1}장 장면B`, targetChars: Math.round(total / n / 2) }] }));
+        const chs = Array.from({ length: n }, (_, i) => ({ no: i + 1, title: `제${i + 1}장 제목${i + 1}`, pov: '정숙', goal: `목표${i + 1}`, summary: `${i + 1}장 요약`, keyEvents: [`사건${i + 1}`], function: '전개', targetChars: Math.round(total / n), scenes: [{ summary: `${i + 1}장 장면A`, emotion: `${i + 1}장의 분노가 터진다`, targetChars: Math.round(total / n / 2) }, { summary: `${i + 1}장 장면B`, targetChars: Math.round(total / n / 2) }] }));
         return J({ synopsis: '부부가 외상을 받으러 가는 하루', characters: [{ name: '정숙', age: '52', role: '주인공', desire: '받을 돈', speech: '짧고 건조', secret: '' }, { name: '용석', age: '55', role: '남편', desire: '피하기', speech: '느릿', secret: '' }], relations: [{ a: '정숙', b: '용석', relation: '부부' }], events: [{ no: 1, event: '장부를 꺼낸다', cause: '석 달째 미수' }], chapters: chs, twists: [] });
       }
       case 'writeScene': {

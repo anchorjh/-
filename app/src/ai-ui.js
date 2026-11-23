@@ -38,13 +38,17 @@
     if (!sample) { toast('이 환경에서는 AI를 사용할 수 없습니다.', 'err'); return job; }
     const engine = A.createEngine({ sample, config: cfgFromPrefs() });
     try { const lim = sample.limits ? await sample.limits() : null; if (lim && lim.modelTiers) engine.setAllowedTiers(lim.modelTiers); } catch (e) { /* 기본 등급 사용 */ }
-    const runner = A.createRunner({ engine, storage: N.storage, getWork: async (id) => { const w = await N.getWork(id); w.__profile = profileFor(w); return w; }, updateWork: N.updateWork, onEvent: (e) => { U.job = e.job; refreshJobUI(); } });
+    const runner = A.createRunner({ engine, storage: N.storage, getWork: async (id) => { const w = await N.getWork(id); w.__profile = profileFor(w); w.__intensity = intensityFor(w); return w; }, updateWork: N.updateWork, onEvent: (e) => { U.job = e.job; refreshJobUI(); } });
     U.running = true; U.runs = (U.runs || 0) + 1; U.ctl = new AbortController(); U.job = job; U.t0 = Date.now(); refreshJobUI(true);
     U.timer = setInterval(() => refreshJobUI(), 1000);
     try { await runner.run(job, { signal: U.ctl.signal }); }
     catch (e) { job.status = 'failed'; job.pausedReason = '예기치 않은 오류: ' + ((e && e.message) || e); try { await N.storage.putJob(job); } catch (_) { /* 저장 실패는 화면에만 표시 */ } }
     finally { U.running = false; U.ctl = null; clearInterval(U.timer); }
     await learnAvg(job);
+    if (job.resultVersionId && ['done', 'partial'].includes(job.status) && (job.type === 'draft' || (job.type === 'oneclick' && job.chainTag === 'wizard'))) {
+      // 초고를 쓰고도 작품이 빈 "작업본 1"을 가리켜 집필 공간에 아무것도 안 보이던 문제를 막는다.
+      await N.adoptVersion(job.workId, job.resultVersionId);
+    }
     await N.afterVersionsChanged(); await N.loadWorks();
     refreshJobUI(true); notifyDone(job);
     if (job.status === 'done' && job.chainTag === 'wizard') await continueChain(job);
@@ -134,7 +138,7 @@
   }
   async function openResult(job) {
     const v = await N.storage.getVersion(job.resultVersionId); if (!v) { toast('결과 버전을 찾을 수 없습니다.', 'err'); return; }
-    if (v.workId !== (S.work && S.work.id)) { await N.openWork(v.workId); return; }
+    if (v.workId !== (S.work && S.work.id)) { await N.openWork(v.workId, null, 'write', v.id); return; }
     await N.openVersion(v.id); N.go('write');
   }
 
@@ -148,6 +152,7 @@
       h('div', { class: 'grid2' },
         h('label', { class: 'fld' }, '한 번에 쓰게 할 장면 길이(자)', h('input', { type: 'number', min: 800, max: 6000, step: 100, value: p.chunkChars, onchange: (e) => { p.chunkChars = Math.min(6000, Math.max(800, +e.target.value || 2800)); savePrefs(); } })),
         h('label', { class: 'fld' }, '자기 교정 최대 반복', h('select', { onchange: (e) => { p.loopMax = +e.target.value; savePrefs(); } }, [1, 2, 3].map((n) => h('option', { value: n, selected: p.loopMax === n }, n + '회'))))),
+      h('div', { class: 'card', style: 'padding:12px' }, intensityEditor(intensityDefaults(), savePrefs, '새 작품의 기본 정서 강도·수위')),
       h('label', { class: 'fld' }, '기본 자동화 정도', h('select', { onchange: (e) => { p.automation = e.target.value; savePrefs(); } }, AUTOS.map((a) => h('option', { value: a, selected: p.automation === a }, a + ' — ' + P.AUTOMATION[a])))),
       h('div', { class: 'small muted' }, `프롬프트 버전 ${P.PROMPT_VERSION}. 출력 길이에는 상한이 있어 긴 글은 장면·묶음 단위로 나눠 호출합니다. 호출이 너무 잦으면 한도에 걸려 작업이 멈출 수 있고, 그때는 “이어서 진행”을 누르면 됩니다.`));
   }
@@ -177,7 +182,7 @@
   const FORM_PRESET = { 엽편: [8, 1], 단편: [60, 4], 중편: [200, 10], 장편: [500, 12], '연재(회차)': [120, 12] };
   const STYLE_NAMES = Object.keys(P.STYLE_PRESETS);
   const POVS = Object.keys(P.POV_TEXT);
-  const defaultForm = () => ({ title: '', keywords: '', storyline: '', form: '단편', genres: ['순문학(현실주의)'], unit: 'sheets', amount: 60, chapterCount: 4, pov: '3인칭 제한', tense: '과거형', style: '한국적 현실주의', styleFree: '', tone: { weight: 5, humor: 4, tension: 5 }, era: '', place: '', season: '', ending: 'AI에게 맡김', forbidden: '', mode: 'step', polish: false, sampleText: '', fingerprint: '' });
+  const defaultForm = () => ({ intensity: Object.assign({}, P.DEFAULT_INTENSITY), title: '', keywords: '', storyline: '', form: '단편', genres: ['순문학(현실주의)'], unit: 'sheets', amount: 60, chapterCount: 4, pov: '3인칭 제한', tense: '과거형', style: '한국적 현실주의', styleFree: '', tone: { weight: 5, humor: 4, tension: 5 }, era: '', place: '', season: '', ending: 'AI에게 맡김', forbidden: '', mode: 'step', polish: false, sampleText: '', fingerprint: '' });
   const saveWiz = () => N.storage.setMeta('wizard', { stage: U.wiz.stage, workId: U.wiz.workId, chain: U.wiz.chain, form: U.wiz.form }).catch(() => {});
   const resetWizard = () => { U.wiz = { stage: 'form', workId: null, chain: [], form: U.wiz.form || defaultForm() }; saveWiz(); };
   function makeBrief(F) {
@@ -244,6 +249,7 @@
       h('div', { class: 'grid2' }, tone('weight', '무게감'), tone('humor', '유머 비중')), tone('tension', '긴장도'),
       h('div', { class: 'grid2' }, inp('era', '배경: 시대'), inp('place', '배경: 장소')), inp('season', '배경: 계절'),
       sel('ending', '결말 방향', ['AI에게 맡김', '열린 결말', '닫힌 결말', '반전']), inp('forbidden', '쓰지 말아야 할 장치·소재·표현', { rows: 2 }),
+      h('div', { class: 'card', style: 'padding:12px' }, intensityEditor(F.intensity || (F.intensity = Object.assign({}, intensityDefaults())), keep, '정서 강도·수위')),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '진행 방식'),
         h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'wizmode', checked: F.mode === 'step', onchange: () => setMode('step') }), '단계별 확인 — 구상과 시놉시스·구조를 직접 고친 뒤 초고를 씁니다 (권장)'),
         h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'wizmode', checked: F.mode === 'auto', onchange: () => setMode('auto') }), '완전 자동 — 구상부터 초고까지 멈추지 않고 진행'),
@@ -255,7 +261,7 @@
     if (!F.storyline.trim() && !F.keywords.trim()) { toast('키워드나 스토리라인 중 하나는 적어 주세요.', 'err'); return; }
     if (U.running) { toast('AI 작업이 진행 중입니다.', 'err'); return; }
     const brief = makeBrief(F);
-    const work = N.defaultWork({ title: F.title.trim() || '제목 없음 (AI 구상)', genre: F.genres.includes('역사') ? '역사소설' : F.form === '중편' ? '중편' : F.form === '장편' || F.form === '연재(회차)' ? '장편' : '단편', status: '구상', brief, aiGenerated: true, automation: '적극형', styleFingerprint: F.fingerprint, bible: {}, memo: 'AI 새 작품 마법사로 만든 작품입니다.' });
+    const work = N.defaultWork({ title: F.title.trim() || '제목 없음 (AI 구상)', genre: F.genres.includes('역사') ? '역사소설' : F.form === '중편' ? '중편' : F.form === '장편' || F.form === '연재(회차)' ? '장편' : '단편', status: '구상', brief, aiGenerated: true, automation: '적극형', styleFingerprint: F.fingerprint, bible: {}, intensity: Object.assign({}, intensityDefaults(), F.intensity || {}), memo: 'AI 새 작품 마법사로 만든 작품입니다.' });
     const job = A.buildJob('phase', work, { phases: ['idea'] });
     const chain = F.mode === 'auto' ? ['design', 'draft'].concat(F.polish ? ['oneclick'] : []) : [];
     const est = F.mode === 'auto' ? chainEstimateJob(F, brief) : job;
@@ -264,7 +270,7 @@
     await N.storage.putVersion(v); await N.storage.putWork(work); await N.loadWorks();
     U.wiz.workId = work.id; U.wiz.stage = 'idea'; U.wiz.chain = chain; saveWiz();
     if (chain.length) job.chainTag = 'wizard';
-    N.render(); await N.storage.putJob(job); await execJob(job); N.render();
+    await N.openWork(work.id, null, 'wizard'); await N.storage.putJob(job); await execJob(job); N.render();
   }
   async function continueChain(prev) {
     const W = U.wiz; if (W.workId !== prev.workId) return;
@@ -351,13 +357,17 @@
   async function doneStage(work) {
     const j = await draftJobOf(work); const oc = (await N.storage.listJobs(work.id)).filter((x) => x.type === 'oneclick').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const lengths = j && j.report && j.report.lengths;
+    const finalId = () => (oc && oc.resultVersionId && ['done', 'partial'].includes(oc.status) ? oc.resultVersionId : j && j.resultVersionId) || null;
     return h('div', { class: 'card stack' }, h('h2', {}, '초고가 만들어졌습니다'),
       h('div', { class: 'muted' }, '이것은 “초고”입니다. 자동 검토를 거쳤지만 완성작이 아니므로, 직접 읽고 고치거나 AI 개고·원클릭 완성으로 이어가세요.'),
       lengths ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl', style: 'min-width:0' }, h('thead', {}, h('tr', {}, h('th', {}, '장'), h('th', { class: 'num' }, '목표'), h('th', { class: 'num' }, '실제'))), h('tbody', {}, lengths.map((l) => h('tr', {}, h('td', {}, l.chapter + '장'), h('td', { class: 'num' }, fmt(l.target)), h('td', { class: 'num', style: l.actual < l.target * 0.7 || l.actual > l.target * 1.4 ? 'color:var(--warn-fg);font-weight:600' : '' }, fmt(l.actual))))))) : null,
       j && j.report.final && j.report.target ? h('div', { class: 'small' }, `전체 ${fmt(j.report.final.chars)}자 / 목표 ${fmt(j.report.target)}자 (${Math.round(j.report.final.ratio * 100)}%)`) : null,
       j && j.report.unprocessed.length ? h('div', { class: 'banner danger' }, '처리되지 못한 장: ' + j.report.unprocessed.map((u) => u.step).join(', ')) : null,
       oc ? h('div', { class: 'banner info' }, `원클릭 AI 완성(${STATUS_TXT[oc.status]})까지 실행했습니다. 완성본은 “AI 작업실”의 작업 목록에서 열 수 있습니다.`) : null,
-      h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', onclick: async () => { const dj = j && j.resultVersionId; if (dj) await N.updateWork(work.id, (w) => { w.currentVersionId = dj; }); await N.openWork(work.id); } }, '집필 공간에서 열기'), h('button', { class: 'btn', onclick: () => N.openWork(work.id, null, 'ai') }, 'AI 개고·원클릭 완성으로 이어가기'), j ? h('button', { class: 'btn', onclick: () => showReport(j) }, '집필 보고서') : null));
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn primary', onclick: async () => { const t = finalId(); if (t) await N.adoptVersion(work.id, t); await N.openWork(work.id, null, 'write', t); } }, oc && oc.resultVersionId ? '완성본을 집필 공간에서 열기' : '초고를 집필 공간에서 열기'),
+        oc && oc.resultVersionId && j && j.resultVersionId ? h('button', { class: 'btn', onclick: () => N.openWork(work.id, null, 'write', j.resultVersionId) }, '원래 초고 열기') : null,
+        h('button', { class: 'btn', onclick: async () => { const t = finalId(); if (t) await N.adoptVersion(work.id, t); await N.openWork(work.id, null, 'ai', t); } }, 'AI 개고·원클릭 완성으로 이어가기'), j ? h('button', { class: 'btn', onclick: () => showReport(j) }, '집필 보고서') : null));
   }
 
   /* ───────────── AI 작업실 (작품을 연 상태) ───────────── */
@@ -395,7 +405,7 @@
     const extra = h('textarea', { class: 'field', rows: 2, 'aria-label': '추가 지시', placeholder: '예: 2장의 대화를 더 길게 이어서, 설명은 줄여 주세요.' }); extra.value = R.extra; extra.addEventListener('input', () => { R.extra = extra.value; });
     return h('div', { class: 'card stack' }, h('h2', {}, 'AI 자동 개고'),
       h('div', { class: 'small muted' }, '원고를 읽고 문제를 진단한 뒤 실제로 고쳐 쓴 새 버전을 만듭니다. 수정 근거는 보고서에, 변경은 비교 화면에서 단락별로 되돌릴 수 있습니다.'),
-      h('label', { class: 'fld' }, '기준 버전', base),
+      h('label', { class: 'fld' }, '기준 버전', base), intensitySummary(S.work),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '개고 수준'), ...[1, 2, 3, 4, 5].map((n) => h('label', { class: 'chk', style: 'align-items:flex-start' }, h('input', { type: 'radio', name: 'revlevel', checked: R.level === n, onchange: () => { R.level = n; } }), h('span', {}, h('b', {}, `${n}. ${P.LEVELS[n].name}`), h('span', { class: 'small muted' }, ' — ' + P.LEVELS[n].rule.split('.')[0] + '.'))))),
       h('label', { class: 'fld' }, '자동화 정도', autoSel),
       h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'revscope', checked: R.scopeAll, onchange: () => { R.scopeAll = true; chBox.hidden = true; } }), '작품 전체'), h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'revscope', checked: !R.scopeAll, onchange: () => { R.scopeAll = false; chBox.hidden = false; } }), '선택한 장만'), chBox,
@@ -556,6 +566,29 @@
     if (r.judge) body.push(sec('최종 심사위원 평가', judgeEl(r.judge, { chance: false })));
   }
 
+  /* ───────────── 정서 강도·수위 ───────────── */
+  function intensityDefaults() { const p = aiPrefs(); p.intensity = Object.assign({}, P.DEFAULT_INTENSITY, p.intensity || {}); return p.intensity; }
+  function intensityFor(w) { return Object.assign({}, intensityDefaults(), (w && w.intensity) || {}); }
+  const MATURITY_LABEL = { adult: '성인 문학 — 성·폭력·죽음·중독 등 어두운 장면을 피하거나 순화하지 않음', general: '일반 — 노골적 묘사는 암시로 처리' };
+  const intensityNote = () => h('div', { class: 'small muted' }, '“성인 문학”은 이 작품이 어두운 소재를 정면으로 다루는 성인 문학이라는 맥락을 AI에 알려, 불필요한 회피·순화를 줄입니다. Claude 자체의 안전 기준을 끄지는 못합니다(예: 미성년자 관련 성적 묘사, 따라 할 수 있는 자살·무기 제조 방법 등은 쓰지 않음). 모델이 처리하지 않은 대목은 숨기지 않고 표시합니다.');
+  // target: 값을 담을 객체(작품의 intensity 또는 기본값), onChange: 저장
+  function intensityEditor(target, onChange, title) {
+    const emoLabel = (v) => `정서 강도: ${v} / 10 — ${v <= 3 ? '절제' : v <= 6 ? '보통' : v <= 8 ? '높음(감정의 파고를 끝까지)' : '극한(감정의 바닥까지)'}`;
+    const lab = h('span', {}, emoLabel(target.emotion));
+    const range = h('input', { type: 'range', min: 1, max: 10, value: target.emotion, 'aria-label': '정서 강도' });
+    range.addEventListener('input', () => { target.emotion = +range.value; lab.textContent = emoLabel(target.emotion); onChange(); });
+    return h('div', { class: 'stack', style: 'gap:8px' }, title ? h('div', { class: 'small muted', style: 'font-weight:600' }, title) : null,
+      h('label', { class: 'fld' }, lab, range),
+      h('label', { class: 'fld' }, '수위', h('select', { 'aria-label': '수위', onchange: (e) => { target.maturity = e.target.value; onChange(); } }, Object.entries(MATURITY_LABEL).map(([k, t]) => h('option', { value: k, selected: target.maturity === k }, t)))),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: target.soften !== false, 'aria-label': '거부 시 수위 조정 재시도', onchange: (e) => { target.soften = e.target.checked; onChange(); } }), '모델이 장면 쓰기를 거부하면, 사건은 그대로 두고 그 장면의 수위만 낮춰 한 번 더 시도 (초고가 빈칸으로 끊기지 않게, 보고서에 표시)'),
+      intensityNote());
+  }
+  function intensityControls(w, save) {
+    if (!w.intensity) w.intensity = Object.assign({}, intensityFor(w));
+    return h('div', { class: 'card stack', style: 'padding:12px;gap:8px' }, intensityEditor(w.intensity, save, '이 작품의 정서 강도·수위 (AI 집필·개고·장면 작업에 적용)'));
+  }
+  const intensitySummary = (w) => { const it = intensityFor(w); return h('div', { class: 'small', style: 'color:var(--accent)' }, `정서 강도 ${it.emotion}/10 · ${it.maturity === 'adult' ? '성인 문학' : '일반'} 수위 — `, h('button', { class: 'btn ghost sm', style: 'padding:0', onclick: () => { S.panelTab = 'info'; N.go('write'); } }, '작품 정보에서 바꾸기')); };
+
   /* ───────────── 문체 프로필 ───────────── */
   function profileList() {
     const p = S.prefs;
@@ -590,7 +623,7 @@
     const chBox = h('div', { class: 'btn-row', hidden: E.scopeAll }, S.ver.chapters.map((c, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: E.scope.has(i), onchange: (e) => { e.target.checked ? E.scope.add(i) : E.scope.delete(i); } }), `${i + 1}장`)));
     return h('div', { class: 'card stack', style: 'border-color:var(--accent)' }, h('h2', {}, '개고 제안 — 한 줄씩 수락·거절 (편집자 모드)'),
       h('div', { class: 'small muted' }, 'AI는 원고를 다시 쓰지 않고 “바꿀 문장 / 바꾼 문장 / 이유”만 냅니다. 코드가 원문이 정확히 한 번 나오는지, 잠금 단락을 건드리지 않는지, 문장을 늘리지 않는지 검증하고, 통과한 것만 검토 화면에 올라옵니다. 수락한 것만 새 버전에 적용됩니다.'),
-      h('label', { class: 'fld' }, '기준 버전', base),
+      h('label', { class: 'fld' }, '기준 버전', base), intensitySummary(S.work),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '패스 (목적마다 따로 돌립니다)'), ...Object.entries(P.PASSES).map(([k, d]) => h('label', { class: 'chk', style: 'align-items:flex-start' }, h('input', { type: 'checkbox', checked: E.passes.has(k), onchange: (e) => { e.target.checked ? E.passes.add(k) : E.passes.delete(k); } }), h('span', {}, h('b', {}, k), h('span', { class: 'small muted' }, ' — ' + d.goal))))),
       h('div', { class: 'grid2' }, h('label', { class: 'fld' }, '한 패스·한 호출당 최대 제안 수', h('input', { type: 'number', min: 1, max: 20, value: E.maxEdits, 'aria-label': '최대 제안 수', onchange: (e) => { E.maxEdits = Math.min(20, Math.max(1, +e.target.value || 8)); } })), h('div', { class: 'small muted' }, '적게 고치는 쪽이 낫습니다. 기본 8곳.')),
       h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'editscope', checked: E.scopeAll, onchange: () => { E.scopeAll = true; chBox.hidden = true; } }), '작품 전체'), h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'editscope', checked: !E.scopeAll, onchange: () => { E.scopeAll = false; chBox.hidden = false; } }), '선택한 장만'), chBox,
@@ -741,7 +774,7 @@
       st.action = action; st.busy = true; st.result = null; draw(); ctl = new AbortController();
       try {
         const engine = A.createEngine({ sample: U.sample, config: cfgFromPrefs() });
-        const work = await N.getWork(S.work.id); work.__profile = profileFor(work);
+        const work = await N.getWork(S.work.id); work.__profile = profileFor(work); work.__intensity = intensityFor(work);
         st.result = await A.sceneAction(engine, work, { ver: S.ver, chapterIndex: S.chIdx, start: st.start, end: st.end, action, pov: action === '시점 변경' ? st.pov : '', extra: st.extra, signal: ctl.signal });
       } catch (e) { if (e.code !== 'cancelled') toast('장면 작업에 실패했습니다: ' + (e.message || e.code), 'err'); }
       ctl = null; st.busy = false; draw();
@@ -908,9 +941,17 @@
   /* ───────────── 시작 ───────────── */
   async function init(app) {
     N = app; ({ h, S, $, fmt, fmtDate, toast, modal, askConfirm } = app);
-    N.views.wizard = renderWizard; N.views.ai = renderAI; N.views.proposals = renderReview; N.views.bible = renderBible; N.views.contests = renderContests; N.views.profiles = renderProfiles; N.sceneDialog = sceneDialog; N.profileSelect = profileSelect; N.hooks.settings.push(settingsCard); N.hooks.afterRender = updateStrip;
+    N.views.wizard = renderWizard; N.views.ai = renderAI; N.views.proposals = renderReview; N.views.bible = renderBible; N.views.contests = renderContests; N.views.profiles = renderProfiles; N.sceneDialog = sceneDialog; N.profileSelect = profileSelect; N.intensityControls = intensityControls; N.hooks.settings.push(settingsCard); N.hooks.afterRender = updateStrip;
     const jobs = await N.storage.listJobs();
     for (const j of jobs) if (j.status === 'running') { j.status = 'paused'; j.pausedReason = '창을 닫거나 새로고침해 중단되었습니다. 저장된 지점부터 이어서 진행할 수 있습니다.'; j.steps.forEach((s) => { if (s.status === 'running') s.status = 'pending'; }); await N.storage.putJob(j); }
+    // 이전 버전에서 만든 작품 바로잡기: 초고는 써 놓고 작품이 빈 자리표시 버전을 가리키고 있으면 초고로 연결한다.
+    for (const j of jobs.filter((x) => x.type === 'draft' && x.resultVersionId && ['done', 'partial'].includes(x.status))) {
+      try {
+        const w = await N.storage.getWork(j.workId); if (!w || w.currentVersionId === j.resultVersionId) continue;
+        const cur = w.currentVersionId ? await N.storage.getVersion(w.currentVersionId) : null;
+        if (!cur || (!cur.frozen && cur.chapters.every((c) => c.paragraphs.every((p) => !p.text.trim())))) await N.adoptVersion(j.workId, j.resultVersionId);
+      } catch (e) { /* 다음 실행 때 다시 시도 */ }
+    }
     const m = await N.storage.getMeta('wizard'); if (m) U.wiz = Object.assign(U.wiz, m);
     if (!U.wiz.form) U.wiz.form = defaultForm();
     const last = jobs.filter((j) => j.status === 'paused').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]; if (last) U.job = last;

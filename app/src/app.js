@@ -119,12 +119,15 @@
   async function loadWorks() {
     S.works = (await S.storage.listWorks()).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   }
-  async function openWork(id, tab, view) {
+  // versionId 를 주면 그 버전을 현재 버전으로 삼아 연다(AI 결과·초고를 바로 열 때).
+  async function openWork(id, tab, view, versionId) {
     await flushAndSave();
     const w = await S.storage.getWork(id);
     if (!w) { toast('작품을 찾을 수 없습니다.', 'err'); return; }
     let metas = await S.storage.listVersionMeta(id);
-    let v = w.currentVersionId ? await S.storage.getVersion(w.currentVersionId) : null;
+    let v = versionId ? await S.storage.getVersion(versionId) : null;
+    if (v && v.workId !== id) v = null;
+    if (!v && w.currentVersionId) v = await S.storage.getVersion(w.currentVersionId);
     if (!v && metas.length) { metas.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); v = await S.storage.getVersion(metas[0].id); }
     if (!v) { v = C.makeVersion({ workId: id, label: '초고', kind: '작업본', chapters: [C.newChapter('제1장', '')] }); await S.storage.putVersion(v); metas = [verMeta(v)]; }
     w.currentVersionId = v.id; w.lastOpenedAt = C.nowIso();
@@ -667,6 +670,7 @@
       h('label', { class: 'fld' }, '주요 등장인물 (문체 통계의 인물 등장 분석에 쓰입니다)', names), txt('synopsis', '줄거리', 4), txt('setting', '핵심 설정', 3), txt('todo', '집필하면서 확인할 사항', 3), txt('memo', '수정 메모', 3), txt('styleGuide', '문체 지침 (AI 작업에 쓰임. 비워 두면 “한국적 현실주의” 기본값)', 5),
       h('div', { class: 'grid2' }, txt('penName', '필명 (응모 점검용)'), txt('realName', '본명 (응모 점검용)')),
       NSApp.profileSelect ? NSApp.profileSelect(w, save) : null,
+      NSApp.intensityControls ? NSApp.intensityControls(w, save) : null,
       h('div', { class: 'small muted' }, `AI 기여 비율(현재 버전, 글자 수 기준 대략): ${Math.round(C.aiShare(S.ver) * 100)}%`),
       h('div', { class: 'small muted' }, `만든 날 ${fmtDate(w.createdAt)} · 수정 ${fmtDate(w.updatedAt)}`)));
   }
@@ -705,6 +709,27 @@
   async function openVersion(id) {
     await flushAndSave(); const v = await S.storage.getVersion(id); if (!v) { toast('버전을 불러오지 못했습니다.', 'err'); return; }
     S.ver = v; S.work.currentVersionId = id; S.cc = new Map(); S.undo = []; S.chIdx = 0; S.dirty = false; S.work.cursor = {}; await S.storage.putWork(S.work); render(); toast(`“${v.label}” 버전을 열었습니다.`);
+  }
+  // AI 작업 결과를 작품의 현재 버전으로 삼는다. 열려 있는 작품이면 화면의 버전도 바꾸고(자동 저장이 옛 버전으로 되돌리지 않게),
+  // 마법사가 만든 빈 자리표시 버전은 지운다.
+  async function adoptVersion(workId, versionId) {
+    const v = await S.storage.getVersion(versionId); if (!v || v.workId !== workId) return false;
+    const isOpen = S.work && S.work.id === workId;
+    if (isOpen) await flushAndSave();
+    const w = isOpen ? S.work : await S.storage.getWork(workId); if (!w) return false;
+    const prevId = w.currentVersionId;
+    w.currentVersionId = versionId; w.updatedAt = C.nowIso();
+    const t = v.stats || {}; w.counts = Object.assign({}, w.counts, { withSpaces: t.withSpaces || 0, noSpaces: t.noSpaces || 0, sheets: t.sheets || 0, chapters: v.chapters.length, aiShare: C.aiShare(v) });
+    if (isOpen) { S.ver = v; S.cc = new Map(); S.undo = []; S.chIdx = 0; S.dirty = false; w.cursor = {}; }
+    await S.storage.putWork(w);
+    if (prevId && prevId !== versionId) {
+      const prev = await S.storage.getVersion(prevId), metas = await S.storage.listVersionMeta(workId);
+      const empty = prev && !prev.frozen && prev.chapters.every((c) => c.paragraphs.every((p) => !p.text.trim()));
+      if (empty && !metas.some((m) => m.parentId === prevId)) await S.storage.deleteVersion(prevId);
+    }
+    if (isOpen) { S.versions = await S.storage.listVersionMeta(workId); }
+    await loadWorks();
+    return true;
   }
   async function renameVersion(m) {
     const inp = h('input', { type: 'text', value: m.label, 'aria-label': '새 이름' });
@@ -923,7 +948,7 @@
   /* ───────────── 다른 모듈(AI 화면)에 열어 주는 것 ───────────── */
   const NSApp = {
     S, h, $, fmt, pad, fmtDate, toast, modal, askConfirm, saveFile, go, render, openWork, loadWorks, defaultWork, flushAndSave, pickFile, importDialog, createWorkFromImport,
-    markDirty, saveNow, jumpTo, openVersion, prepEdit: () => prep(), afterStructureChange: () => afterStructureChange(), processEditor: (f) => processEditor(f), KINDS, GENRES, STATUSES, TAB, verMeta, views: {}, hooks: { settings: [] },
+    markDirty, saveNow, jumpTo, openVersion, adoptVersion, prepEdit: () => prep(), afterStructureChange: () => afterStructureChange(), processEditor: (f) => processEditor(f), KINDS, GENRES, STATUSES, TAB, verMeta, views: {}, hooks: { settings: [] },
     get storage() { return S.storage; },
     getWork: async (id) => (S.work && S.work.id === id ? JSON.parse(JSON.stringify(S.work)) : S.storage.getWork(id)),
     updateWork: async (id, fn) => { if (S.work && S.work.id === id) { fn(S.work); await S.storage.putWork(S.work); return S.work; } const w = await S.storage.getWork(id); fn(w); await S.storage.putWork(w); return w; },
