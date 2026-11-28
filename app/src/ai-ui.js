@@ -179,10 +179,10 @@
 
   /* ───────────── 새 작품 마법사 ───────────── */
   const GENRE_LIST = ['순문학(현실주의)', '역사', '미스터리', '스릴러', '로맨스', 'SF', '판타지', '호러', '무협', '청소년', '동화', '기타'];
-  const FORM_PRESET = { 엽편: [8, 1], 단편: [60, 4], 중편: [200, 10], 장편: [500, 12], '연재(회차)': [120, 12] };
+  const FORM_PRESET = { 엽편: [8, 1], 단편: [70, 4], 중편: [200, 10], 장편: [500, 12], '연재(회차)': [120, 12] };
   const STYLE_NAMES = Object.keys(P.STYLE_PRESETS);
   const POVS = Object.keys(P.POV_TEXT);
-  const defaultForm = () => ({ intensity: Object.assign({}, P.DEFAULT_INTENSITY), title: '', keywords: '', storyline: '', form: '단편', genres: ['순문학(현실주의)'], unit: 'sheets', amount: 60, chapterCount: 4, pov: '3인칭 제한', tense: '과거형', style: '한국적 현실주의', styleFree: '', tone: { weight: 5, humor: 4, tension: 5 }, era: '', place: '', season: '', ending: 'AI에게 맡김', forbidden: '', mode: 'step', polish: false, sampleText: '', fingerprint: '' });
+  const defaultForm = () => ({ intensity: Object.assign({}, P.DEFAULT_INTENSITY), title: '', keywords: '', storyline: '', form: '단편', genres: ['순문학(현실주의)'], unit: 'sheets', amount: 70, chapterCount: 4, pov: '3인칭 제한', tense: '과거형', style: '한국적 현실주의', styleFree: '', tone: { weight: 5, humor: 4, tension: 5 }, era: '', place: '', season: '', ending: 'AI에게 맡김', forbidden: '', mode: 'step', polish: false, sampleText: '', fingerprint: '' });
   const saveWiz = () => N.storage.setMeta('wizard', { stage: U.wiz.stage, workId: U.wiz.workId, chain: U.wiz.chain, form: U.wiz.form }).catch(() => {});
   const resetWizard = () => { U.wiz = { stage: 'form', workId: null, chain: [], form: U.wiz.form || defaultForm() }; saveWiz(); };
   function makeBrief(F) {
@@ -484,11 +484,11 @@
     const J = ui.judge, base = h('select', { 'aria-label': '평가할 버전', onchange: (e) => { J.base = e.target.value; } }, await versionOptions(J.base)); syncSel(base, J, 'base');
     const rv = (S.work.reviews || []).slice().reverse();
     return h('div', { class: 'card stack' }, h('h2', {}, '전체 작품 진단 — 심사위원'),
-      h('div', { class: 'small muted' }, '냉정한 심사위원 역할로 다섯 항목을 평가합니다. 점수는 참고이며 등급은 평균으로 계산합니다. 분량이 길어 전체를 읽지 못하면 읽은 범위를 보고서에 밝힙니다.'),
+      h('div', { class: 'small muted' }, '신춘문예 단편 심사 기준(100점 눈금, 감점 8항목)으로 냉정하게 심사합니다. 순서: 점수와 보관함 작품 대비 등수 → 버티는 것 → 감점(번호, 원문 인용, 고칠 방향) → 지면. 방금 읽은 원고는 1점, AI가 고친 원고는 2점 낮춰 보정합니다.'),
       h('label', { class: 'fld' }, '평가할 버전', base),
       h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: J.chance, onchange: (e) => { J.chance = e.target.checked; } }), '당선 가능성 추정도 보기 (주관적 추정)'),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', disabled: U.running, onclick: runJudge }, '진단 시작')),
-      rv.length ? h('div', { class: 'list' }, h('div', { class: 'small muted' }, '지난 심사'), rv.slice(0, 6).map((r) => h('div', { class: 'row hit', onclick: () => showJudge(r, { chance: true }) }, h('div', { class: 'grow' }, h('div', { class: 't' }, `${r.verdict.grade} · ${r.verdict.label} (평균 ${r.verdict.avg})`), h('div', { class: 'small muted' }, `${fmtDate(r.createdAt)} · ${r.versionLabel}`))))) : null);
+      rv.length ? h('div', { class: 'list' }, h('div', { class: 'small muted' }, '지난 심사'), rv.slice(0, 6).map((r) => h('div', { class: 'row hit', onclick: () => showJudge(r, { chance: true }) }, h('div', { class: 'grow' }, h('div', { class: 't' }, r.scale === 100 ? `${r.verdict.score}점 · ${r.verdict.label}` : `${r.verdict.grade} · ${r.verdict.label} (예전 기준 평균 ${r.verdict.avg})`), h('div', { class: 'small muted' }, `${fmtDate(r.createdAt)} · ${r.versionLabel}`))))) : null);
   }
   async function runJudge() {
     const ui = uiState(), J = ui.judge; if (U.running) return;
@@ -504,7 +504,48 @@
   function showJudge(rec, o) {
     modal({ title: '심사위원 보고서', wide: true, body: judgeEl(rec, o || {}), actions: (close) => h('button', { class: 'btn primary', onclick: () => close() }, '닫기') });
   }
+  const DED_NAME = Object.fromEntries(P.DEDUCTIONS.map((d) => [d.no, d.key]));
+  const scoreOf = (r) => (r && r.scale === 100 ? r.verdict.score : null);
+  // 보관함 작품들의 최근 심사 점수(100점 눈금)로 등수를 매긴다
+  async function rankEl(rec) {
+    const el = h('div', { class: 'small' }, '보관함 작품 대비 등수 계산 중…');
+    (async () => {
+      const works = await N.storage.listWorks(); const rows = [];
+      works.forEach((w) => { const last = (w.reviews || []).filter((x) => x.scale === 100).slice(-1)[0]; if (last) rows.push({ title: w.title, score: last.verdict.score, id: last.id, workId: w.id }); });
+      if (!rows.some((r) => r.id === rec.id)) rows.push({ title: (S.work && S.work.title) || '이 작품', score: rec.verdict.score, id: rec.id });
+      rows.sort((x, y) => y.score - x.score);
+      const i = rows.findIndex((r) => r.id === rec.id), near = rows.filter((r) => r.id !== rec.id && Math.abs(r.score - rec.verdict.score) <= 3);
+      el.textContent = rows.length < 2 ? '아직 비교할 다른 작품의 심사 기록이 없습니다.' : `보관함 작품 ${rows.length}편 가운데 ${i + 1}위 (` + rows.slice(0, 5).map((r) => `${r.title} ${r.score}`).join(' · ') + ')' + (near.length ? ` — ${near.map((r) => r.title).join(', ')}와(과)는 3점 이내라 순서가 바뀔 수 있습니다.` : '');
+    })().catch(() => { el.textContent = '등수를 계산하지 못했습니다.'; });
+    return el;
+  }
   function judgeEl(rec, o) {
+    if (rec.scale !== 100) return judgeElOld(rec, o);
+    const R = rec.report, v = rec.verdict, c = v.correction || {};
+    const prev = (S.work && S.work.reviews || []).filter((x) => x.scale === 100 && x.createdAt < rec.createdAt && x.id !== rec.id).slice(-1)[0];
+    const rank = h('div', {}); rankEl(rec).then((el) => rank.replaceChildren(el));
+    const rebuttals = h('div', { class: 'stack' }, ...((rec.rebuttals || []).map((r) => h('div', { class: 'card', style: 'padding:10px' }, h('div', { class: 'small muted' }, '작가 반론: ' + r.objection), textOf(r.answer)))));
+    const ta = h('textarea', { class: 'field', rows: 3, 'aria-label': '반론', placeholder: '동의하지 않는 감점과 이유를 적으면, 심사위원이 반론을 검토해 평가를 유지하거나 고칩니다.' });
+    const items = R.items ? P.DEDUCTIONS && A.JUDGE_KEYS.filter((k) => R.items[k]).map((k) => `${k} ${R.items[k].score}`).join(' · ') : '';
+    return h('div', { class: 'stack' },
+      h('div', { class: 'card stack' },
+        h('div', { style: 'display:flex;gap:16px;align-items:center;flex-wrap:wrap' }, h('div', { style: 'font-size:44px;font-weight:700;line-height:1;color:var(--accent)' }, String(v.score)),
+          h('div', {}, h('div', { style: 'font-size:16px;font-weight:600' }, `종합 판정: ${v.label} (${v.grade}) · ${v.submit}`), h('div', { class: 'small muted' }, `100점 눈금 · ${rec.versionLabel} · ${fmtDate(rec.createdAt)}`))),
+        h('div', { class: 'small' }, `원점수 ${v.raw} → 보정 ${v.score} (${c.delta}점): ${c.reason || ''}` + (prev ? ` · 직전 심사 ${prev.verdict.score}점 대비 ${v.score - prev.verdict.score >= 0 ? '+' : ''}${v.score - prev.verdict.score}` : '')),
+        rec.afterRevision ? h('div', { class: 'banner' }, 'AI가 고친 원고를 AI가 다시 읽고 매긴 “개고 후 점수”입니다. 같은 계열 모델의 평가는 후해지기 쉬워 예상치로만 보세요.') : null,
+        R.genrePenalty && R.genrePenalty.applied ? h('div', { class: 'banner' }, '장르물·상업 시대물 감점 반영: ' + R.genrePenalty.reason) : null,
+        rank, h('div', { class: 'small muted' }, '눈금: 88 이상 당선권 상단 · 85~87 당선 경쟁권 · 80~84 낼 만함 · 80 미만은 내지 않는 쪽을 권함'),
+        h('div', { class: 'banner' + (rec.full ? ' info' : '') }, '읽은 범위: ' + rec.coverage), h('div', { class: 'small muted' }, rec.disclaimer)),
+      sec('버티는 것', R.keeps.length ? h('ul', { style: 'margin:0;padding-left:18px' }, R.keeps.map((k) => h('li', {}, h('b', {}, k.what), k.quote ? ' — “' + k.quote + '”' : ''))) : textOf('(원고에서 확인되는 근거를 찾지 못했습니다)')),
+      sec(`감점 (${R.deductions.length})`, R.deductions.length ? h('ol', { style: 'margin:0;padding-left:20px', class: 'stack' }, R.deductions.map((d) => h('li', {}, h('div', {}, h('span', { class: 'pill warn' }, `${d.no}. ${DED_NAME[d.no] || ''}`), d.points != null ? h('span', { class: 'small muted', style: 'margin-left:6px' }, `−${d.points}`) : null), h('div', { class: 'ctx', style: 'margin-top:4px' }, '“' + d.quote + '”'), h('div', { class: 'small' }, d.problem), d.fix ? h('div', { class: 'small', style: 'color:var(--accent)' }, '고칠 방향: ' + d.fix) : null))) : textOf('(감점 없음)'),
+        R.droppedQuotes ? h('div', { class: 'small muted' }, `원고에서 확인되지 않는 인용이어서 버린 항목 ${R.droppedQuotes}개`) : null),
+      sec('지면', textOf(R.venue), h('div', { class: 'small muted' }, '올해 요강(분량, 편수 제한, 마감)은 확인하지 못했습니다. 공모전 화면에서 공식 공고를 확인해 적어 두세요.')),
+      R.finalReview ? sec('심사평', textOf(R.finalReview)) : null,
+      items ? h('div', { class: 'small muted' }, '참고 항목 점수(10점): ' + items) : null,
+      o.chance && R.winChancePercent != null ? h('div', { class: 'banner' }, `당선 가능성 추정: 약 ${R.winChancePercent}% — ${R.winChanceBasis || ''} 실제 통계가 아니라 문학적 판단에 근거한 주관적 추정입니다.`) : null,
+      sec('작가 반론', rebuttals, ta, h('div', { class: 'btn-row' }, h('button', { class: 'btn', disabled: U.running, onclick: async (e) => { if (!ta.value.trim()) return; e.target.disabled = true; try { const ans = await rebut(rec, ta.value.trim()); rec.rebuttals = (rec.rebuttals || []).concat([{ objection: ta.value.trim(), answer: ans, at: C.nowIso() }]); await N.updateWork(S.work.id, (w) => { const t = (w.reviews || []).find((x) => x.id === rec.id); if (t) t.rebuttals = rec.rebuttals; }); rebuttals.append(h('div', { class: 'card', style: 'padding:10px' }, h('div', { class: 'small muted' }, '작가 반론: ' + ta.value.trim()), textOf(ans))); ta.value = ''; } catch (err) { toast('반론을 검토하지 못했습니다: ' + (err.message || err.code), 'err'); } e.target.disabled = false; } }, '반론 검토 요청'))));
+  }
+  function judgeElOld(rec, o) {
     const R = rec.report, v = rec.verdict, prev = (S.work && S.work.reviews || []).filter((x) => x.createdAt < rec.createdAt && x.id !== rec.id).slice(-1)[0];
     const bar = (k) => { const s = R.scores[k]; const pv = prev && prev.report.scores[k]; return h('div', { class: 'stack', style: 'gap:2px' }, h('div', { class: 'bar' }, h('span', {}, k), h('i', { style: `width:${s.score * 10}%` }), h('span', { class: 'mono' }, s.score + (pv ? ` (${s.score - pv.score >= 0 ? '+' : ''}${s.score - pv.score})` : ''))), h('div', { class: 'small' }, s.reason), s.evidence && s.evidence.length ? h('div', { class: 'small muted' }, '근거: ' + s.evidence.join(' / ')) : null); };
     const rebuttals = h('div', { class: 'stack' }, ...((rec.rebuttals || []).map((r) => h('div', { class: 'card', style: 'padding:10px' }, h('div', { class: 'small muted' }, '작가 반론: ' + r.objection), textOf(r.answer)))));
@@ -538,6 +579,7 @@
     }
     if (job.type === 'edits') body.push(sec('개고 제안', h('div', {}, r.verifyNote || ''), h('div', { class: 'small muted' }, Object.entries(r.byPass || {}).map(([k, n]) => `${k} ${n}개`).join(' · ')), r.appliedCount ? h('div', { class: 'small' }, `지금까지 적용한 제안 ${r.appliedCount}곳`) : null, h('button', { class: 'btn primary', onclick: () => { document.querySelectorAll('.modal-bg').forEach((e) => e.remove()); openReview(job); } }, '제안 검토 화면으로')));
     if (job.type === 'proofread' && job.state.proposals && job.state.proposals.length) body.push(h('button', { class: 'btn primary', onclick: () => { document.querySelectorAll('.modal-bg').forEach((e) => e.remove()); openReview(job); } }, `권장·작가 확인 제안 ${job.state.proposals.length}개 검토`));
+    if ((job.type === 'revise' || job.type === 'oneclick' || job.type === 'proofread') && job.resultVersionId && r.table) body.push(h('div', { class: 'card stack' }, h('h2', {}, '마무리 보고'), h('div', { 'data-wrap': job.id }, '불러오는 중…'), h('button', { class: 'btn sm', onclick: () => exportTable(r.table, A.TYPE_LABEL[job.type]) }, '개고 대조표 내보내기')));
     if (job.type === 'revise' || job.type === 'oneclick' || job.type === 'proofread') reviseSections(job, body);
     if (job.type === 'convert') {
       body.push(sec('결과', h('div', {}, `변환본 ${fmt((r.final || {}).chars)}자` + (r.final && r.final.scenes ? ` · 장면 ${r.final.scenes}개` : '')), job.state && job.state.newWorkId ? h('button', { class: 'btn', onclick: () => N.openWork(job.state.newWorkId) }, '변환본 작품 열기') : null));
@@ -547,6 +589,7 @@
     if (job.type === 'period' && r.period) body.push(periodReportEl(r.period));
     if (job.type === 'continuity' && r.continuity) reviseSections(job, body);
     if (job.type === 'judge' && r.judge) body.push(judgeEl(r.judge, { chance: job.params.chance }));
+    if (job.resultVersionId && r.table) N.storage.getVersion(job.resultVersionId).then((ver) => { const el = document.querySelector(`[data-wrap="${job.id}"]`); if (el && ver) el.replaceChildren(wrapReport({ made: `“${ver.label}”을(를) 만들었습니다(기준 버전은 그대로).`, entries: r.table, ver, cascade: r.cascade, extra: (r.unprocessed || []).map((u) => `처리하지 못함: ${u.step} — ${u.reason}`) })); }).catch(() => {});
     modal({ title: `결과 보고서 — ${A.TYPE_LABEL[job.type] || job.type}`, wide: true, body: h('div', { class: 'stack' }, body),
       actions: (close) => [job.resultVersionId && job.params.baseVersionId && job.type !== 'convert' ? h('button', { class: 'btn', onclick: () => { close(); S.cmpA = job.params.baseVersionId; S.cmpB = job.resultVersionId; N.go('compare'); } }, '원본과 비교') : null, job.resultVersionId ? h('button', { class: 'btn', onclick: () => { close(); openResult(job); } }, '결과 버전 열기') : null, h('button', { class: 'btn primary', onclick: () => close() }, '닫기')] });
   }
@@ -622,6 +665,7 @@
     const prof = profileFor(S.work);
     const chBox = h('div', { class: 'btn-row', hidden: E.scopeAll }, S.ver.chapters.map((c, i) => h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: E.scope.has(i), onchange: (e) => { e.target.checked ? E.scope.add(i) : E.scope.delete(i); } }), `${i + 1}장`)));
     return h('div', { class: 'card stack', style: 'border-color:var(--accent)' }, h('h2', {}, '개고 제안 — 한 줄씩 수락·거절 (편집자 모드)'),
+      h('div', { class: 'small', style: 'color:var(--accent)' }, '기본은 “심사기준” 통합 패스입니다. 신춘문예 단편 심사의 감점 8항목(해설 꼬리, 되풀이, 소품·주저, 논리 구멍, 화자 혼동, 요약 대목, 기능 인물, 식상한 마무리)을 원고 전체를 함께 보며 한 번에 고칩니다(분량 약 4만 5천 자까지). 숫자를 바꾸면 딸린 숫자도 함께 고치게 하고, 씨와 거둠의 짝을 깨는 삭제는 코드가 걸러 냅니다.'),
       h('div', { class: 'small muted' }, 'AI는 원고를 다시 쓰지 않고 “바꿀 문장 / 바꾼 문장 / 이유”만 냅니다. 코드가 원문이 정확히 한 번 나오는지, 잠금 단락을 건드리지 않는지, 문장을 늘리지 않는지 검증하고, 통과한 것만 검토 화면에 올라옵니다. 수락한 것만 새 버전에 적용됩니다.'),
       h('label', { class: 'fld' }, '기준 버전', base), intensitySummary(S.work),
       h('div', { class: 'stack', style: 'gap:6px' }, h('div', { class: 'small muted' }, '패스 (목적마다 따로 돌립니다)'), ...Object.entries(P.PASSES).map(([k, d]) => h('label', { class: 'chk', style: 'align-items:flex-start' }, h('input', { type: 'checkbox', checked: E.passes.has(k), onchange: (e) => { e.target.checked ? E.passes.add(k) : E.passes.delete(k); } }), h('span', {}, h('b', {}, k), h('span', { class: 'small muted' }, ' — ' + d.goal))))),
@@ -637,15 +681,16 @@
     const base = await ensureFrozen(E.base || S.ver.id);
     const scope = E.scopeAll ? base.chapters.map((_, i) => i) : [...E.scope].sort((a, b) => a - b);
     const passes = Object.keys(P.PASSES).filter((k) => E.passes.has(k));
-    const job = A.buildJob('edits', w, { baseVersionId: base.id, passes, maxEdits: E.maxEdits, scope, profile: profileFor(w), chapterChars: chapterChars(base) }, { chapterCount: base.chapters.length });
-    await launch(job, { title: '개고 제안', target: `기준 “${base.label}” · ${scope.length}개 장 · 패스 ${passes.join(', ')}`, notes: ['이 작업은 원고를 바꾸지 않습니다. 검토 화면에서 한 줄씩 수락·거절하고, 수락한 것만 새 버전에 적용합니다.', `기준 버전 “${base.label}”은(는) 고정되어 그대로 보존됩니다.`, lockCount(base) ? `잠금한 단락 ${lockCount(base)}개는 제안 대상에서 제외됩니다.` : null].filter(Boolean) });
+    const whole = E.scopeAll && C.countWithSpaces(C.versionText(base)) <= 45000;
+    const job = A.buildJob('edits', w, { baseVersionId: base.id, passes, maxEdits: E.maxEdits, scope, whole, profile: profileFor(w), chapterChars: chapterChars(base) }, { chapterCount: base.chapters.length });
+    await launch(job, { title: '개고 제안', target: `기준 “${base.label}” · ${scope.length}개 장 · 패스 ${passes.join(', ')}`, notes: [passes.includes('심사기준') ? (whole ? '“심사기준” 패스는 원고 전체를 한 번에 보고 고칩니다(장을 넘나드는 숫자·설정도 함께 맞춤).' : '원고가 길거나 일부 장만 골라서 “심사기준” 패스를 장별로 나눠 돌립니다. 장을 넘나드는 숫자 불일치는 놓칠 수 있습니다.') : null, '이 작업은 원고를 바꾸지 않습니다. 검토 화면에서 한 줄씩 수락·거절하고, 수락한 것만 새 버전에 적용합니다.', `기준 버전 “${base.label}”은(는) 고정되어 그대로 보존됩니다.`, lockCount(base) ? `잠금한 단락 ${lockCount(base)}개는 제안 대상에서 제외됩니다.` : null].filter(Boolean) });
     if (S.view === 'ai') N.render();
   }
   async function proofCard(ui) {
     const Pr = ui.proof, base = h('select', { 'aria-label': '기준 버전(교열)', onchange: (e) => { Pr.base = e.target.value; } }, await versionOptions(Pr.base)); syncSel(base, Pr, 'base');
     return h('div', { class: 'card stack' }, h('h2', {}, 'AI 자동 교열'),
       h('div', { class: 'small muted' }, '맞춤법·띄어쓰기·문장부호·조사와 어미·오탈자·표기 일관성을 점검합니다. 명백한 오류(확정)는 새 교열본에 반영하고, 권장 표현과 작가 확인 사항은 한 줄씩 수락할 수 있는 제안으로 남깁니다. 의도적 비문·구어체·사투리·인물 말투는 고치지 않습니다.'),
-      h('div', { class: 'banner' }, 'AI의 판단이며 맞춤법 검사기가 아닙니다. 응모 전에는 사람이나 전문 검사기로 한 번 더 확인하세요. 원문에서 정확히 한 번만 찾아지는 항목만 반영합니다.'),
+      h('div', { class: 'banner' }, 'AI의 판단이며 맞춤법 검사기가 아닙니다. 따옴표 모양·한자 병기·사투리 표기는 원문대로 두고, 고증(연도·제도·품계·화폐)은 고치지 않고 확인할 목록으로 따로 냅니다. 원문에서 정확히 한 번만 찾아지는 항목만 반영합니다. 보내기 전에 한글 맞춤법 검사를 한 번 돌리세요.'),
       h('label', { class: 'fld' }, '기준 버전', base), h('div', { class: 'btn-row' }, h('button', { class: 'btn primary', disabled: U.running, onclick: runProof }, '교열 시작')));
   }
   async function runProof() {
@@ -654,6 +699,29 @@
     const job = A.buildJob('proofread', w, { baseVersionId: base.id, chapterChars: chapterChars(base) }, { chapterCount: base.chapters.length });
     await launch(job, { title: 'AI 자동 교열', target: `기준 “${base.label}” · ${base.chapters.length}개 장`, notes: ['확정 오류는 새 버전(AI 교열)에 반영되고, 원본은 그대로 보존됩니다. 권장·작가 확인 항목은 제안으로 남습니다.'] });
     if (S.view === 'ai') N.render();
+  }
+
+  /* ───────────── 대조표·마무리 보고 (신춘문예 개고 형식) ───────────── */
+  async function exportTable(entries, label) {
+    if (!entries.length) { toast('대조표에 넣을 고침이 없습니다.', 'err'); return; }
+    const title = ((S.work && S.work.title) || '작품').replace(/[\\/:*?"<>|]/g, '_');
+    await N.saveFile(`${title}_개고 대조표${label ? '_' + label : ''}.txt`, C.changeTable(entries), 'text/plain');
+  }
+  // 무엇을 만들었는지 → 고친 것(분류별 번호 목록, 원문 인용) → 분량(공백 포함·제외, 판본별 추정 매수) → 확인이 필요한 것
+  function wrapReport(o) {
+    const byTag = {}; o.entries.forEach((e) => { (byTag[e.tag || '수정'] = byTag[e.tag || '수정'] || []).push(e); });
+    const ver = o.ver, t = C.countText(C.versionText(ver), S.work && S.work.sheet);
+    const title = (S.work && S.work.title) || '';
+    const checks = [];
+    (o.cascade || []).forEach((c) => checks.push(`바꾼 숫자 “${c.token}”이(가) 원고의 다른 곳에 ${c.remaining}번 남아 있습니다(${c.from}…). 합계·뒤 장의 언급을 맞췄는지 확인하세요.`));
+    (o.failed || []).forEach((f) => checks.push(`적용하지 못함: “${String(f.proposal.old).slice(0, 30)}” — ${f.reason}`));
+    (o.extra || []).forEach((x) => checks.push(x));
+    checks.push('보내기 전에 한글 맞춤법 검사를 한 번 돌리세요.');
+    return h('div', { class: 'stack', style: 'gap:8px' },
+      h('div', {}, h('b', {}, o.made)),
+      h('div', { class: 'stack', style: 'gap:4px' }, h('div', { class: 'small muted' }, '고친 것'), ...Object.entries(byTag).map(([tag, list]) => h('div', {}, h('div', { class: 'small', style: 'font-weight:600' }, `[${tag}] ${list.length}곳`), h('ol', { class: 'small', style: 'margin:2px 0;padding-left:20px' }, list.slice(0, 12).map((e) => h('li', {}, '“' + String(e.old).trim().slice(0, 50) + '” → ' + (String(e.new).trim() ? '“' + String(e.new).trim().slice(0, 50) + '”' : '(삭제)'))))))),
+      h('div', { class: 'small' }, `분량: 공백 포함 ${fmt(t.withSpaces)}자 · 공백 제외 ${fmt(t.noSpaces)}자 · 한글 추정 빈줄판 ${C.hwpSheets(title, ver.chapters, 'blank').sheets}매 / 들여쓰기판 ${C.hwpSheets(title, ver.chapters, 'indent').sheets}매 (제 추정 — 한글 문서정보로 확인)`),
+      h('div', {}, h('div', { class: 'small muted' }, '확인이 필요한 것'), h('ul', { class: 'small', style: 'margin:2px 0;padding-left:18px' }, checks.map((c) => h('li', {}, c)))));
   }
 
   /* ───────────── 제안 검토 화면 ───────────── */
@@ -701,7 +769,7 @@
     }
     const passes = [...new Set(props.map((p) => p.pass))];
     main.append(
-      h('div', { class: 'page-head' }, h('h1', {}, '제안 검토'), h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => N.go('ai') }, 'AI 작업실로'), h('button', { class: 'btn', onclick: () => showReport(job) }, '작업 보고서'))),
+      h('div', { class: 'page-head' }, h('h1', {}, '제안 검토'), h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => exportTable(props.filter((p) => p.status === 'applied' || p.status === 'accepted').map((p) => ({ tag: p.tag || p.pass, old: p.old, new: p.new }))) }, '개고 대조표 내보내기'), h('button', { class: 'btn', onclick: () => N.go('ai') }, 'AI 작업실로'), h('button', { class: 'btn', onclick: () => showReport(job) }, '작업 보고서'))),
       h('div', { class: 'banner info' }, (rep.verifyNote || `제안 ${props.length}개`) + ` 기준 버전: “${baseVer ? baseVer.label : '?'}”. 한꺼번에 수락하도록 강요하지 않습니다. 하나씩 보고 고르세요.`),
       rep.diagnosis || rep.rejectedCounts ? h('details', { class: 'card' }, h('summary', { style: 'cursor:pointer;font-weight:600' }, '진단과 검증 내역 (펼쳐 보기)'),
         h('div', { class: 'stack', style: 'margin-top:10px' },
@@ -735,9 +803,12 @@
     if (inPlace) { src.chapters = r.chapters; ver = src; if (S.ver && S.ver.id === ver.id) { S.cc = new Map(); N.markDirty(); await N.saveNow(); } else { ver.updatedAt = C.nowIso(); await N.storage.putVersion(ver); } }
     else { ver = C.makeVersion({ workId: job.workId, parentId: baseVer.id, label: `제안 적용 (${stampS()})`, kind: '작업본', note: `${A.TYPE_LABEL[job.type]}에서 수락한 ${r.applied}곳을 적용`, chapters: r.chapters }); await N.storage.putVersion(ver); }
     acc.forEach((p) => { if (!failedIds.has(p.id)) p.status = 'applied'; });
-    job.state.appliedVersionId = ver.id; job.report.appliedCount = (job.report.appliedCount || 0) + r.applied; await N.storage.putJob(job);
+    job.state.appliedVersionId = ver.id; job.report.appliedCount = (job.report.appliedCount || 0) + r.applied;
+    const done = acc.filter((p) => !failedIds.has(p.id)).map((p) => ({ tag: p.tag || p.pass, old: p.old, new: p.new }));
+    const cascade = C.numberCascade(done, C.versionText(ver)); job.report.cascade = cascade;
+    await N.storage.putJob(job);
     await N.afterVersionsChanged();
-    modal({ title: '적용했습니다', body: [h('div', {}, `${r.applied}곳을 “${ver.label}”에 적용했습니다. 기준 버전은 그대로 보존됩니다.`), r.failed.length ? h('div', { class: 'banner' }, `${r.failed.length}곳은 적용하지 못했습니다(${[...new Set(r.failed.map((f) => f.reason))].join(', ')}). 수락 상태로 남아 있습니다.`) : null],
+    modal({ title: '적용했습니다', wide: true, body: [wrapReport({ made: `“${ver.label}”에 ${r.applied}곳을 적용했습니다(기준 버전 “${baseVer.label}”은 그대로).`, entries: done, ver, cascade, failed: r.failed }), cascade.length ? h('div', { class: 'banner danger' }, `숫자 연쇄 점검: 바꾼 숫자가 다른 곳에 남아 있습니다 — ${cascade.map((c) => c.token).join(', ')}`) : null, h('button', { class: 'btn sm', onclick: () => exportTable(done, '이번 적용') }, '이번 적용분 대조표 내보내기')],
       actions: (close) => [h('button', { class: 'btn', onclick: () => { close(); N.render(); } }, '계속 검토'), h('button', { class: 'btn', onclick: () => { close(); S.cmpA = baseVer.id; S.cmpB = ver.id; N.go('compare'); } }, '기준과 비교'), h('button', { class: 'btn primary', onclick: async () => { close(); await N.openVersion(ver.id); N.go('write'); } }, '열어서 계속 쓰기')] });
   }
   const stampS = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()} ${N.pad(d.getHours())}:${N.pad(d.getMinutes())}`; };
@@ -856,16 +927,20 @@
   /* ───────────── 공모전 관리 ───────────── */
   const contests = () => (S.prefs.contests = S.prefs.contests || []);
   const AI_RULES = ['미확인', '금지', '신고 필요', '허용'];
-  const UNITS = [['chars_with', '글자 수(공백 포함)'], ['chars_without', '글자 수(공백 제외)'], ['sheets_simple', '원고지(단순 환산, 200자)'], ['sheets_grid', '원고지(모사)']];
+  const UNITS = [['hwp_blank', '한글 추정 매수(빈줄판)'], ['hwp_indent', '한글 추정 매수(들여쓰기판)'], ['chars_with', '글자 수(공백 포함)'], ['chars_without', '글자 수(공백 제외)'], ['sheets_simple', '원고지(단순 환산, 200자)'], ['sheets_grid', '원고지(모사)']];
   const dday = (d) => { if (!d) return null; const d0 = new Date(d + 'T00:00:00'); if (isNaN(d0)) return null; const n = new Date(); return Math.round((d0 - new Date(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000); };
-  function measure(ver, work, unit) { const t = C.countText(C.versionText(ver), work && work.sheet); return { chars_with: t.withSpaces, chars_without: t.noSpaces, sheets_simple: t.simple.withSpaces, sheets_grid: t.grid.sheets }[unit]; }
+  function measure(ver, work, unit) { if (unit === 'hwp_blank' || unit === 'hwp_indent') return C.hwpSheets(work.title, ver.chapters, unit === 'hwp_blank' ? 'blank' : 'indent').sheets; const t = C.countText(C.versionText(ver), work && work.sheet); return { chars_with: t.withSpaces, chars_without: t.noSpaces, sheets_simple: t.simple.withSpaces, sheets_grid: t.grid.sheets }[unit]; }
+  const latestScore = (w) => { const r = (w.reviews || []).filter((x) => x.scale === 100).slice(-1)[0]; return r ? r.verdict.score : null; };
+  const thisYear = () => new Date().getFullYear();
   function contestDialog(c0) {
-    const c = Object.assign({ id: C.uid('ct'), name: '', section: '', unit: 'sheets_simple', min: '', max: '', method: '', deadline: '', resultDate: '', note: '', aiRule: '미확인', url: '', contact: '', subs: [] }, c0 || {});
+    const c = Object.assign({ id: C.uid('ct'), name: '', section: '', unit: 'hwp_blank', min: '', max: '', method: '', deadline: '', resultDate: '', note: '', aiRule: '미확인', url: '', contact: '', checkedYear: null, subs: [] }, c0 || {});
     const inp = (k, label, type) => { const el = h('input', { type: type || 'text', 'aria-label': label }); el.value = c[k] == null ? '' : c[k]; el.addEventListener('input', () => { c[k] = el.value; }); return h('label', { class: 'fld' }, label, el); };
     modal({ title: c0 ? '공모전 수정' : '공모전 추가', wide: true, noBgClose: true, body: [h('div', { class: 'banner' }, '모집 요강은 반드시 해당 기관의 공식 공고에서 확인해 직접 입력하세요. 이 앱은 요강을 찾아보거나 확인하지 않습니다.'),
       h('div', { class: 'grid2' }, inp('name', '신문사·문학상 이름'), inp('section', '모집 부문')),
       h('div', { class: 'grid2' }, h('label', { class: 'fld' }, '분량 기준 단위', h('select', { 'aria-label': '분량 단위', onchange: (e) => { c.unit = e.target.value; } }, UNITS.map(([v, t]) => h('option', { value: v, selected: c.unit === v }, t)))), h('label', { class: 'fld' }, 'AI 사용 규정', h('select', { 'aria-label': 'AI 사용 규정', onchange: (e) => { c.aiRule = e.target.value; } }, AI_RULES.map((v) => h('option', { value: v, selected: c.aiRule === v }, v + (v === '미확인' ? ' (공식 공고 확인 전)' : '')))))),
+      h('label', { class: 'fld' }, '분량 유형(한글 추정 매수 범위를 채움)', h('select', { 'aria-label': '분량 유형', onchange: (e) => { const r = C.HWP_RANGES[e.target.value]; if (r) { c.min = r[0]; c.max = r[1]; if (!c.unit.startsWith('hwp')) c.unit = 'hwp_blank'; const box = e.target.closest('.modal'); box.querySelector('[aria-label="분량 하한(숫자, 선택)"]').value = r[0]; box.querySelector('[aria-label="분량 상한(숫자, 선택)"]').value = r[1]; box.querySelector('[aria-label="분량 단위"]').value = c.unit; } } }, [h('option', { value: '' }, '직접 입력')].concat(Object.entries(C.HWP_RANGES).map(([k, r]) => h('option', { value: k }, `${k} (${r[0]}~${r[1]}매)`))))),
       h('div', { class: 'grid2' }, inp('min', '분량 하한(숫자, 선택)', 'number'), inp('max', '분량 상한(숫자, 선택)', 'number')),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: c.checkedYear === thisYear(), onchange: (e) => { c.checkedYear = e.target.checked ? thisYear() : null; } }), `${thisYear()}년 공식 요강(분량·편수 제한·마감)을 직접 확인했습니다`),
       h('div', { class: 'grid2' }, inp('deadline', '마감일', 'date'), inp('resultDate', '결과 발표일', 'date')), inp('method', '원고 제출 방식'), inp('url', '공식 공고 주소(메모용)'), inp('contact', '표지에 쓸 연락처(응모 파일 표지용)'), h('label', { class: 'fld' }, '심사 기준·특이사항', (() => { const el = h('textarea', { class: 'field', rows: 3, 'aria-label': '특이사항' }); el.value = c.note; el.addEventListener('input', () => { c.note = el.value; }); return el; })())],
       actions: (close) => [h('button', { class: 'btn', onclick: () => close() }, '취소'), h('button', { class: 'btn primary', onclick: () => { if (!c.name.trim()) { toast('이름을 입력하세요.', 'err'); return; } const l = contests(); const i = l.findIndex((x) => x.id === c.id); if (i >= 0) l[i] = c; else l.push(c); savePrefs(); close(); N.render(); } }, '저장')] });
   }
@@ -875,6 +950,7 @@
       h('div', { class: 'banner' }, '이 화면의 요강·마감·규정은 모두 작가가 직접 입력한 것입니다. 앱이 공식 공고를 확인하지 않으므로 응모 전에 반드시 기관의 공식 공고를 확인하세요. AI 사용 규정이 “미확인”이면 아직 확인하지 않았다는 뜻입니다.'));
     if (!list.length) main.append(h('div', { class: 'card empty' }, '등록한 공모전이 없습니다. “공모전 추가”로 시작하세요.'));
     for (const c of list) main.append(await contestCard(c));
+    if (list.length) main.append(await placementCard(list));
     main.append(fitCard());
   }
   async function contestCard(c) {
@@ -886,12 +962,16 @@
       const val = measure(v, w, c.unit), min = c.min !== '' && c.min != null ? +c.min : null, max = c.max !== '' && c.max != null ? +c.max : null;
       const lenOk = (min == null || val >= min) && (max == null || val <= max), lenKnown = min != null || max != null;
       const share = C.aiShare(v), priv = C.privacyScan(v, [w.penName, w.realName].filter(Boolean)).length;
+      const sc = latestScore(w), dup = contests().filter((x) => x.id !== c.id && (x.subs || []).some((y) => y.workId === s.workId)).map((x) => x.name);
+      let alt = '';
+      if (!lenOk && lenKnown && c.unit.startsWith('hwp')) { const other = c.unit === 'hwp_blank' ? 'hwp_indent' : 'hwp_blank', ov = measure(v, w, other); if ((min == null || ov >= min) && (max == null || ov <= max)) alt = ` · ${other === 'hwp_blank' ? '빈줄판' : '들여쓰기판'}(${ov}매)으로 바꾸면 범위 안`; }
       const aiWarn = share > 0 && c.aiRule !== '허용';
       rows.push(h('tr', {}, h('td', {}, w.title), h('td', {}, h('span', { class: 'pill' }, v.label), v.kind === '제출본' ? h('span', { class: 'pill accent', style: 'margin-left:4px' }, '제출본 잠금') : null),
-        h('td', { class: 'num' }, fmt(val) + (c.unit.startsWith('sheets') ? '매' : '자')), h('td', { style: lenKnown ? (lenOk ? 'color:var(--ok)' : 'color:var(--danger);font-weight:600') : '' }, lenKnown ? (lenOk ? '분량 적합' : (min != null && val < min ? '분량 미달' : '분량 초과')) : '기준 미입력'),
+        h('td', { class: 'num' }, fmt(val) + (c.unit.startsWith('sheets') ? '매' : '자')), h('td', { style: lenKnown ? (lenOk ? 'color:var(--ok)' : 'color:var(--danger);font-weight:600') : '' }, (lenKnown ? (lenOk ? '분량 적합' : (min != null && val < min ? '분량 미달' : '분량 초과')) : '기준 미입력') + alt + (c.unit.startsWith('hwp') ? ' (제 추정)' : '')),
+        h('td', { style: sc != null && sc < 85 ? 'color:var(--warn-fg);font-weight:600' : '' }, sc == null ? '심사 전' : `${sc}점` + (sc < 85 ? ' · 당선권(85) 미만, 내지 않는 쪽을 권함' : '')),
         h('td', { style: aiWarn ? 'color:var(--warn-fg);font-weight:600' : '' }, `AI ${Math.round(share * 100)}%` + (aiWarn ? (c.aiRule === '미확인' ? ' · 공식 요강의 AI 규정을 먼저 확인' : ` · 규정이 “${c.aiRule}”`) : '')),
         h('td', { style: priv ? 'color:var(--danger)' : '' }, priv ? `신상 정보 의심 ${priv}곳` : '신상 정보 없음'),
-        h('td', {}, s.submittedAt ? h('span', { class: 'pill accent' }, '제출함 ' + s.submittedAt.slice(0, 10)) : h('span', { class: 'pill' }, '미제출')),
+        h('td', {}, s.submittedAt ? h('span', { class: 'pill accent' }, '제출함 ' + s.submittedAt.slice(0, 10)) : h('span', { class: 'pill' }, '미제출'), dup.length ? h('div', { class: 'small', style: 'color:var(--danger)' }, `같은 작품을 ${dup.join(', ')}에도 냄 — 한쪽에서 당선되면 다른 쪽은 철회해야 합니다`) : null),
         h('td', {}, h('div', { class: 'btn-row', style: 'flex-wrap:nowrap' },
           v.kind !== '제출본' ? h('button', { class: 'btn sm', onclick: () => lockSubmission(c, s, w, v) }, '제출본으로 잠금') : null,
           h('button', { class: 'btn sm', onclick: () => exportSubmission(c, w, v) }, '응모 파일 내보내기'),
@@ -899,11 +979,32 @@
           h('button', { class: 'btn sm danger', onclick: () => { c.subs = subs.filter((x) => x !== s); savePrefs(); N.render(); } }, '제거')))));
     }
     return h('div', { class: 'card stack', style: 'margin-top:12px' },
-      h('div', { class: 'btn-row', style: 'justify-content:space-between' }, h('div', {}, h('b', { style: 'font-size:15px' }, c.name), h('span', { class: 'muted', style: 'margin-left:8px' }, c.section)), h('div', { class: 'btn-row' }, dd != null ? h('span', { class: 'pill ' + (dd < 0 ? '' : dd <= 14 ? 'warn' : 'accent') }, dd < 0 ? `마감 ${-dd}일 지남` : dd === 0 ? '오늘 마감' : `D-${dd}`) : h('span', { class: 'pill' }, '마감일 미입력'), h('span', { class: 'pill ' + (c.aiRule === '허용' ? 'accent' : 'warn') }, 'AI 규정: ' + c.aiRule), h('button', { class: 'btn sm', onclick: () => contestDialog(c) }, '수정'), h('button', { class: 'btn sm danger', onclick: async () => { if (await askConfirm({ title: '공모전 삭제', message: `“${c.name}”과(와) 응모 기록을 목록에서 지웁니다. 작품과 버전은 지워지지 않습니다.`, confirmText: '삭제', danger: true })) { S.prefs.contests = contests().filter((x) => x.id !== c.id); savePrefs(); N.render(); } } }, '삭제'))),
+      h('div', { class: 'btn-row', style: 'justify-content:space-between' }, h('div', {}, h('b', { style: 'font-size:15px' }, c.name), h('span', { class: 'muted', style: 'margin-left:8px' }, c.section)), h('div', { class: 'btn-row' }, dd != null ? h('span', { class: 'pill ' + (dd < 0 ? '' : dd <= 14 ? 'warn' : 'accent') }, dd < 0 ? `마감 ${-dd}일 지남` : dd === 0 ? '오늘 마감' : `D-${dd}`) : h('span', { class: 'pill' }, '마감일 미입력'), h('span', { class: 'pill ' + (c.aiRule === '허용' ? 'accent' : 'warn') }, 'AI 규정: ' + c.aiRule), h('span', { class: 'pill ' + (c.checkedYear === thisYear() ? 'accent' : 'warn') }, c.checkedYear === thisYear() ? `${thisYear()} 요강 확인함` : '올해 요강 미확인'), h('button', { class: 'btn sm', onclick: () => contestDialog(c) }, '수정'), h('button', { class: 'btn sm danger', onclick: async () => { if (await askConfirm({ title: '공모전 삭제', message: `“${c.name}”과(와) 응모 기록을 목록에서 지웁니다. 작품과 버전은 지워지지 않습니다.`, confirmText: '삭제', danger: true })) { S.prefs.contests = contests().filter((x) => x.id !== c.id); savePrefs(); N.render(); } } }, '삭제'))),
       h('div', { class: 'small muted' }, [c.min !== '' || c.max !== '' ? `분량 ${c.min || '-'} ~ ${c.max || '-'} (${UNITS.find((u) => u[0] === c.unit)[1]})` : '분량 기준 미입력', c.method && '제출: ' + c.method, c.resultDate && '결과 발표 ' + c.resultDate, c.url].filter(Boolean).join(' · ')),
       c.note ? h('div', { class: 'small' }, c.note) : null,
-      subs.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl', style: 'min-width:900px' }, h('thead', {}, h('tr', {}, ['작품', '버전', '분량', '분량 판정', 'AI 기여도', '신상 정보', '제출', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows))) : h('div', { class: 'muted' }, '응모 작품이 없습니다.'),
+      subs.length > 1 ? h('div', { class: 'banner' }, '한 신문은 한 편만 뽑습니다. 같은 지면에 두 편 이상, 특히 소재가 겹치는 작품(불륜, 임신, 같은 시대의 시대물 등)을 함께 내지 마세요.') : null,
+      subs.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl', style: 'min-width:1000px' }, h('thead', {}, h('tr', {}, ['작품', '버전', '분량', '분량 판정', '심사 점수', 'AI 기여도', '신상 정보', '제출', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows))) : h('div', { class: 'muted' }, '응모 작품이 없습니다.'),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addSubmission(c) }, '응모 작품 추가')));
+  }
+  // 응모처 배치 규칙: 같은 작품은 두 신문에 넣지 않는다 / 한 신문에는 한 편 / 당선권(85) 미만은 권하지 않는다 /
+  // 센 작품은 그 신문의 최고작이 약한 곳으로 / 분량이 범위를 넘으면 판본을 바꾸거나 다른 지면으로.
+  async function placementCard(list) {
+    const works = (await N.storage.listWorks()).map((w) => ({ w, score: latestScore(w) })).filter((x) => x.score != null).sort((a, b) => b.score - a.score);
+    const out = [];
+    const best = new Map(list.map((c) => [c.id, null]));
+    const taken = new Set();
+    for (const { w, score } of works) {
+      if (score < 85) { out.push(`${w.title}(${score}점): 당선권(85) 미만이라 내지 않는 쪽을 권합니다.`); continue; }
+      const ver = w.currentVersionId ? await N.storage.getVersion(w.currentVersionId) : null;
+      const fits = list.filter((c) => { if (!ver) return true; if (c.min === '' && c.max === '') return true; const unit = c.unit, v1 = measure(ver, w, unit); const ok = (x) => (c.min === '' || c.min == null || x >= +c.min) && (c.max === '' || c.max == null || x <= +c.max); if (ok(v1)) return true; if (unit.startsWith('hwp')) return ok(measure(ver, w, unit === 'hwp_blank' ? 'hwp_indent' : 'hwp_blank')); return false; });
+      const cand = fits.filter((c) => !taken.has(c.id)).sort((a, b) => (best.get(a.id) == null ? -1 : best.get(a.id)) - (best.get(b.id) == null ? -1 : best.get(b.id)));
+      if (!cand.length) { out.push(`${w.title}(${score}점): 분량이 맞거나 비어 있는 지면이 없습니다.`); continue; }
+      const c = cand[0]; taken.add(c.id); best.set(c.id, score);
+      out.push(`${w.title}(${score}점) → ${c.name}${c.checkedYear === thisYear() ? '' : ' (올해 요강 미확인)'}`);
+    }
+    return h('div', { class: 'card stack', style: 'margin-top:14px' }, h('h2', {}, '응모처 배치 제안 (규칙 기반, AI 아님)'),
+      h('div', { class: 'small muted' }, '각 작품의 최근 심사 점수(100점 눈금)로 배치합니다. 같은 작품은 한 신문에만, 한 신문에는 한 편만, 센 작품은 최고작이 약한 지면으로 보냅니다. 3점 이내 차이는 순서가 바뀔 수 있습니다. 실제로 응모 작품을 추가하는 것은 작가가 직접 합니다.'),
+      works.length ? h('ol', { class: 'small', style: 'margin:0;padding-left:20px' }, out.map((t) => h('li', {}, t))) : h('div', { class: 'muted' }, '심사 점수가 있는 작품이 없습니다. AI 작업실에서 “전체 작품 진단”을 먼저 하세요.'));
   }
   async function addSubmission(c) {
     const works = await N.storage.listWorks(); if (!works.length) { toast('작품이 없습니다.', 'err'); return; }
@@ -931,7 +1032,7 @@
   async function fitRun() {
     const sample = await getSample(); if (!sample) throw new Error('이 환경에서는 AI를 쓸 수 없습니다.'); const w = S.work; const list = contests(); if (!list.length) throw new Error('공모전을 먼저 등록하세요.');
     const r = (w.reviews || []).slice(-1)[0];
-    const summary = r ? `등급 ${r.verdict.grade}(${r.verdict.label}), 평균 ${r.verdict.avg}. 장점: ${r.report.strengths} / 치명적 약점: ${r.report.fatalWeakness} / 불리한 요소: ${r.report.disadvantages}` : '(아직 심사위원 진단을 하지 않았습니다. 작품 정보만으로 검토합니다.)';
+    const summary = r && r.scale === 100 ? `점수 ${r.verdict.score}(${r.verdict.label}). 버티는 것: ${r.report.keeps.map((k) => k.what).join(', ')} / 감점: ${r.report.deductions.map((d) => DED_NAME[d.no] + ' ' + d.problem).join('; ')} / 지면: ${r.report.venue}` : r ? `등급 ${r.verdict.grade}(${r.verdict.label}), 평균 ${r.verdict.avg}. 장점: ${r.report.strengths} / 치명적 약점: ${r.report.fatalWeakness} / 불리한 요소: ${r.report.disadvantages}` : '(아직 심사위원 진단을 하지 않았습니다. 작품 정보만으로 검토합니다.)';
     const info = `제목: ${w.title}\n장르: ${w.genre}\n분량: 공백 포함 ${w.counts.withSpaces}자 / 원고지 ${w.counts.sheets}매\n줄거리: ${w.synopsis || '(없음)'}`;
     const cs = JSON.stringify(list.map((c) => ({ 이름: c.name, 부문: c.section, 분량단위: UNITS.find((u) => u[0] === c.unit)[1], 하한: c.min, 상한: c.max, 제출방식: c.method, 마감: c.deadline, AI규정: c.aiRule, 특이사항: c.note })));
     const engine = A.createEngine({ sample, config: cfgFromPrefs() });

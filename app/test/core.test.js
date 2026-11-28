@@ -342,3 +342,31 @@ test('aiShare: AI 글자 비율', () => {
   const v = C.makeVersion({ workId: 'w', chapters: [C.newChapter('1', '가나다라\n마바사아')] }); v.chapters[0].paragraphs[1].source = 'ai';
   assert.equal(C.aiShare(v), 0.5);
 });
+
+/* ── 신춘문예 기준: 숫자 연쇄, 한글 매수, 대조표 ── */
+test('numberCascade: 고친 대목에서 사라진 숫자가 다른 곳에 남아 있으면 알린다', () => {
+  assert.deepEqual(C.numTokens('1997년 3월, 서른두 살 아이와 2,000원, 세 명이 왔다. 세상은 넓다.'), ['1997년', '3월', '서른두 살', '2,000원', '세 명']);
+  const r = C.numberCascade([{ old: '그는 5만 원을 냈다.', new: '그는 3만 원을 냈다.' }, { old: '열두 살 때', new: '열세 살 때' }],
+    '그는 3만 원을 냈다. 열세 살 때였다.\n합해서 5만 원이었다. 열두 살 아이는 몰랐다.');
+  assert.deepEqual(r.map((x) => [x.token, x.remaining]), [['5만 원', 1], ['열두 살', 1]]);
+  assert.deepEqual(C.numberCascade([{ old: '그는 5만 원을 냈다.', new: '그는 3만 원을 냈다.' }], '그는 3만 원을 냈다.'), [], '다른 곳에 없으면 알리지 않음');
+});
+test('hwpSheets: 빈줄판·들여쓰기판 줄 구성과 경험식', () => {
+  const chs = [C.newChapter('1', '가'.repeat(18) + '\n' + '나'.repeat(19)), C.newChapter('2', '다다')];
+  const bl = C.hwpLayoutLines('제목', chs, 'blank'), il = C.hwpLayoutLines('제목', chs, 'indent');
+  assert.deepEqual(bl, ['제목', '', '1', '', '가'.repeat(18), '', '나'.repeat(19), '', '2', '', '다다', '', '-끝-']);
+  assert.deepEqual(il, ['제목', '', '1', '', '가'.repeat(18), '나'.repeat(19), '', '2', '', '다다', '', '-끝-']);
+  // rows: 제목1 빈1 '1'1 빈1 가18→1 나19→2 빈1 '2'1 빈1 다다1 빈1 끝1 = 13 (들여쓰기판)
+  const h = C.hwpSheets('제목', chs, 'indent'); assert.equal(h.rows, 13); assert.equal(h.sheets, Math.round(((13 / 10) * 0.964 + 0.4) * 10) / 10);
+  assert.ok(C.hwpSheets('제목', chs, 'blank').rows > h.rows);
+  assert.deepEqual(C.HWP_RANGES['80매형'], [72, 88]);
+});
+test('changeTable: [분류] / 원문: / 고침: 형식, 삭제는 (삭제)', () => {
+  assert.equal(C.changeTable([{ tag: '해설', old: '그게 더 부끄러웠다.', new: '' }, { tag: '정합', old: '5만 원', new: '3만 원' }]),
+    '[해설]\n  원문: 그게 더 부끄러웠다.\n  고침: (삭제)\n\n[정합]\n  원문: 5만 원\n  고침: 3만 원\n');
+});
+test('verifyEdits: 분류별로 늘리면 안 되는 고침(해설·반복·마무리)', () => {
+  const ch = chOf(['가나다라마바사. 그게 더 부끄러웠다.', '라마바사아자차.']);
+  const r = C.verifyEdits([{ old: '그게 더 부끄러웠다.', new: '그게 더 부끄러웠고, 길게 덧붙였다.', tag: '해설', why: 'x' }, { old: '라마바사아자차.', new: '라마바사아자차. 그리고 손을 놓았다.', tag: '화자', why: 'y' }], ch, { shortenTags: ['해설', '반복', '마무리'], maxGrow: 3 });
+  assert.equal(r.rejected[0].reason, '“해설” 고침은 문장을 늘릴 수 없음'); assert.equal(r.ok.length, 1);
+});

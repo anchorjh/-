@@ -509,7 +509,7 @@
   const countMatches = (s, re) => (String(s).match(re) || []).length;
   // 한 장(chapter) 안에서 제안을 검증한다. old 는 그 장 본문에 정확히 한 번만 나와야 한다.
   function verifyEdits(edits, chapter, o) {
-    o = Object.assign({ pass: '', maxEdits: 8, rejectedKeys: new Set(), shorten: false, maxGrow: 1.5, words: null, noveltyCheck: true }, o || {});
+    o = Object.assign({ pass: '', maxEdits: 8, rejectedKeys: new Set(), shorten: false, shortenTags: [], maxGrow: 1.5, words: null, noveltyCheck: true }, o || {});
     const ok = [], rejected = [], taken = [];
     const reject = (e, reason) => rejected.push({ edit: e, reason });
     for (const e of edits) {
@@ -525,7 +525,7 @@
       const h = hits[0];
       if (h.locked) { reject(e, '잠금 단락'); continue; }
       if (taken.some((t) => t.paraId === h.paraId && h.start < t.end && t.start < h.end)) { reject(e, '다른 제안과 겹침'); continue; }
-      if (o.shorten && nw.length > old.length) { reject(e, '이 패스는 문장을 늘릴 수 없음'); continue; }
+      if ((o.shorten || o.shortenTags.includes(e.tag)) && nw.length > old.length) { reject(e, o.shorten ? '이 패스는 문장을 늘릴 수 없음' : `“${e.tag}” 고침은 문장을 늘릴 수 없음`); continue; }
       if (nw.length > old.length * o.maxGrow + 20) { reject(e, '원문보다 지나치게 길어짐'); continue; }
       if (ok.length >= o.maxEdits) { reject(e, `한 패스 최대 ${o.maxEdits}곳 초과`); continue; }
       const warnings = [];
@@ -568,6 +568,61 @@
     let n = 0, t = 0;
     (ver.chapters || []).forEach((c) => c.paragraphs.forEach((p) => { const l = countNoSpaces(p.text); t += l; if (p.source === 'ai' || p.source === 'ai-edit') n += l; }));
     return t ? Math.round((n / t) * 1000) / 1000 : 0;
+  }
+
+  /* ───────────── 숫자 연쇄 점검 ─────────────
+   * 금액·나이·날짜를 바꾸거나 장면을 빼면 그에 딸린 숫자(합계, 모자란 돈, 뒤 장의 언급)가 남기 쉽다.
+   * 고친 대목에서 사라진 숫자 표현이 원고의 다른 곳에 아직 남아 있으면 알려 준다. */
+  // 아라비아 숫자, 두 글자 이상의 한자어 수(삼만, 십이), 고유어 수(서른두 살)에 단위가 붙은 것. 조사가 뒤따라도 된다.
+  const NUM_RE = new RegExp('(?<![가-힣])(?:(?:\\d[\\d,.]*|[일이삼사오육칠팔구십백천만억]{2,})\\s*(?:만\\s*|천\\s*|억\\s*)?(?:원|살|세|년|월|일|시|분|명|개|평|층|호|권|마리|킬로미터|킬로|미터|그램)'
+    + '|(?:(?:열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉)?|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\\s*(?:살|명|마리))', 'g');
+  const MONEY_AGE = /(원|살|세)$/;
+  const numTokens = (t) => [...new Set((String(t).match(NUM_RE) || []).map((x) => x.replace(/\s+/g, ' ').trim()))];
+  // changes: [{old, new}], resultText: 고친 뒤의 원고 전체
+  function numberCascade(changes, resultText) {
+    const out = [];
+    const norm = (x) => x.replace(/\s+/g, '');
+    const flat = norm(resultText);
+    changes.forEach((c) => {
+      const before = numTokens(c.old || ''), after = numTokens(c.new || '');
+      const changed = after.some((tk) => !before.includes(tk)); // 숫자를 바꾼 고침
+      const gone = before.filter((tk) => !norm(c.new || '').includes(norm(tk)));
+      // 숫자를 바꿨거나, 금액·나이가 든 대목을 뺀 경우만 본다(그 밖의 삭제까지 잡으면 잡음이 많다)
+      gone.filter((tk) => changed || MONEY_AGE.test(tk)).forEach((tk) => { const n = flat.split(norm(tk)).length - 1; if (n > 0 && !out.some((o) => o.token === tk)) out.push({ token: tk, remaining: n, from: String(c.old).slice(0, 40) }); });
+    });
+    return out;
+  }
+
+  /* ───────────── 한글 문서정보 매수 추정 ─────────────
+   * 신춘문예 응모 원고(한글, 200자 원고지 기준)를 실제로 뽑아 맞춰 본 경험식:
+   * 줄마다 rows = max(1, ceil((글자수+2)/20)), 빈 줄은 1, 매 ≈ rows합/10 × 0.964 + 0.4 (최대 1%쯤 높게 나옴).
+   * 판본 — 빈줄판: 모든 문단 사이에 빈 줄 / 들여쓰기판: 제목·장 제목 앞뒤에만 빈 줄. 둘 다 끝은 빈 줄 + "-끝-". */
+  function hwpLayoutLines(title, chapters, layout, chapterTitles) {
+    const out = [String(title || '').trim() || '제목 없음', ''];
+    chapters.forEach((ch) => {
+      const paras = ch.paragraphs.map((p) => p.text).filter((t) => t.trim());
+      if (chapterTitles !== false && ch.title && ch.title.trim()) {
+        if (layout === 'blank') out.push(ch.title.trim(), '');
+        else { if (out[out.length - 1] !== '') out.push(''); out.push(ch.title.trim(), ''); }
+      }
+      paras.forEach((t) => { out.push(t); if (layout === 'blank') out.push(''); });
+    });
+    while (out.length && out[out.length - 1] === '') out.pop();
+    out.push('', '-끝-');
+    return out;
+  }
+  function hwpSheets(title, chapters, layout, chapterTitles) {
+    const lines = hwpLayoutLines(title, chapters, layout, chapterTitles);
+    let rows = 0;
+    lines.forEach((l) => { rows += l === '' ? 1 : Math.max(1, Math.ceil((cpLen(l) + 2) / 20)); });
+    return { rows, sheets: round1((rows / 10) * 0.964 + 0.4), lines: lines.length };
+  }
+  const HWP_RANGES = { '70매형': [63, 77], '80매형': [72, 88], '80~100매형': [72, 110] };
+
+  /* ───────────── 개고 대조표 ─────────────
+   * 형식: [분류] / 원문: / 고침: (삭제면 "(삭제)") */
+  function changeTable(entries) {
+    return entries.map((e) => `[${e.tag || '수정'}]\n  원문: ${String(e.old || '').trim() || '(없음)'}\n  고침: ${String(e.new || '').trim() || '(삭제)'}\n`).join('\n');
   }
 
   /* ───────────── 백업(JSON) ───────────── */
@@ -662,7 +717,7 @@
     newParagraph, newChapter, chapterText, versionText, isSceneBreak, reconcileParagraphs,
     makeVersion, cloneChapters, flattenParas, diffVersions, inlineDiff,
     findAll, replaceMatches, cleanText, headingOf, splitChapters,
-    toTxt, toMarkdown, privacyScan, sentencesOf, styleStats, styleFingerprint, verifyEdits, verifyQuotes, applyProposals, aiShare, manuscriptWordSet, editKey,
+    toTxt, toMarkdown, privacyScan, sentencesOf, styleStats, styleFingerprint, verifyEdits, verifyQuotes, applyProposals, aiShare, manuscriptWordSet, editKey, numberCascade, numTokens, hwpLayoutLines, hwpSheets, HWP_RANGES, changeTable,
     makeBackup, validateBackup, planImport, BACKUP_SCHEMA,
     docxXmlToParas, hwpxXmlToParas, decodeBytes, decodeXmlEntities,
   };

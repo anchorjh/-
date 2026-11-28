@@ -2,12 +2,13 @@
 // 답의 문학적 품질은 검증하지 못한다. 단계 연결·재개·검증·되돌림 같은 "배관"을 점검하는 용도다.
 const block = (p, tag) => { const m = new RegExp('<' + tag + '>\\n([\\s\\S]*?)\\n</' + tag + '>').exec(p); return m ? m[1] : ''; };
 const kinds = [
+  ['judge', /신춘문예 단편소설 심사 기준으로 심사한다/],
   ['genre', /장르로 전환해 다시 쓴다/],
   ['diagEdits', /진단만 하라/], ['edits', /\[이번 패스\]/], ['scene', /아래 장면에 ".*"을 수행한다/], ['linkCheck', /앞뒤 장면과 자연스럽게 이어지는지 점검/], ['period', /고증 문제를 점검한다/],
   ['idea', /아이디어를 발전시킨다/], ['design', /이야기를 설계한다/], ['writeScene', /번째 장면을 쓴다/], ['continue', /직전 출력이 중간에서 끊겼다/],
   ['adjust', /아래 본문이 목표\(약/], ['summarize', /사실 위주로 3~5문장 요약/], ['track', /해결됐는지/], ['revisePlan', /개고 계획을 세운다/],
   ['revise', /을\(를\) 개고한다/], ['diagnose', /을\(를\) 읽고 문제를 찾는다/], ['proofread', /아래 글을 교열한다/], ['continuity', /충돌하는지 점검한다/],
-  ['structure', /구조 문제/], ['strategy', /개고 전략을 세운다/], ['styleCheck', /문체가 어긋나는 장/], ['judge', /아래 원고를 평가한다/],
+  ['structure', /구조 문제/], ['strategy', /개고 전략을 세운다/], ['styleCheck', /문체가 어긋나는 장/], ['judge-old', /아래 원고를 평가한다/],
   ['novelToScript', /형식으로 각색한다/], ['scriptToNovel', /시나리오의 일부를 소설로 바꾼다/], ['sceneMap', /장면 대응표를 만든다/],
 ];
 function kindOf(p) { for (const [k, re] of kinds) if (re.test(p)) return k; return 'unknown'; }
@@ -52,6 +53,7 @@ function makeMock(o) {
         if (m.editsHook) { const h = m.editsHook(pass, t); if (h) return J(h); }
         const edits = [{ old: '원고에 없는 문장입니다', new: '', tag: pass, why: '없는 문장' }];
         if (pass === '해설') { const ex = /[^.\n]*라는 것을 알았다\./.exec(t); if (ex) edits.push({ old: ex[0].trim(), new: '', tag: pass, why: '장면이 이미 보여 줌' }); }
+        if (pass === '심사기준') { for (const ex of t.matchAll(/[^.\n】]*라는 것을 알았다\./g)) edits.push({ old: ex[0].trim(), new: '', tag: '해설', why: '해설 꼬리' }); edits.push({ old: '그대로 두었다', new: '치워 버렸다', tag: '주저동작', why: '결단 동작' }); const m3 = /[^.\n]*꺼내 보지 않았다\./.exec(t); if (m3) edits.push({ old: m3[0].trim(), new: '서랍을 닫았다.', tag: '주저동작', why: '주저 동작' }); }
         if (pass === '주저동작') { edits.push({ old: '그대로 두었다', new: '치워 버렸다', tag: pass, why: '결단 동작' }); const m2 = /[^.\n]*꺼내 보지 않았다\./.exec(t); if (m2) edits.push({ old: m2[0].trim(), new: '서랍을 닫았다.', tag: pass, why: '주저 동작' }); }
         return J({ edits, notes: pass === '어휘' ? ['방언 형태는 확인 필요'] : [] });
       }
@@ -63,7 +65,7 @@ function makeMock(o) {
       case 'design': {
         const n = +(/총 (\d+)개 장/.exec(prompt) || [0, 3])[1] || 3, total = +(/\((\d+)자\)/.exec(prompt) || [0, 3000])[1];
         const chs = Array.from({ length: n }, (_, i) => ({ no: i + 1, title: `제${i + 1}장 제목${i + 1}`, pov: '정숙', goal: `목표${i + 1}`, summary: `${i + 1}장 요약`, keyEvents: [`사건${i + 1}`], function: '전개', targetChars: Math.round(total / n), scenes: [{ summary: `${i + 1}장 장면A`, emotion: `${i + 1}장의 분노가 터진다`, targetChars: Math.round(total / n / 2) }, { summary: `${i + 1}장 장면B`, targetChars: Math.round(total / n / 2) }] }));
-        return J({ synopsis: '부부가 외상을 받으러 가는 하루', characters: [{ name: '정숙', age: '52', role: '주인공', desire: '받을 돈', speech: '짧고 건조', secret: '' }, { name: '용석', age: '55', role: '남편', desire: '피하기', speech: '느릿', secret: '' }], relations: [{ a: '정숙', b: '용석', relation: '부부' }], events: [{ no: 1, event: '장부를 꺼낸다', cause: '석 달째 미수' }], chapters: chs, twists: [] });
+        return J(Object.assign({ synopsis: '부부가 외상을 받으러 가는 하루', characters: [{ name: '정숙', age: '52', role: '주인공', desire: '받을 돈', speech: '짧고 건조', secret: '' }, { name: '용석', age: '55', role: '남편', desire: '피하기', speech: '느릿', secret: '' }], relations: [{ a: '정숙', b: '용석', relation: '부부' }], events: [{ no: 1, event: '장부를 꺼낸다', cause: '석 달째 미수' }], chapters: chs, twists: [] }, m.designExtra || {}));
       }
       case 'writeScene': {
         const tag = /(\d+)장 .*?의 (\d+)\/(\d+)번째/.exec(prompt) || [0, '?', '?', '?'];
@@ -94,7 +96,7 @@ function makeMock(o) {
       case 'structure': return J({ issues: [{ id: 'S1', severity: '중요', chapters: [2], problem: '2장 동기 약함', fix: '보강' }], strengths: ['생활감'] });
       case 'strategy': return J({ level: 4, global: ['동기 보강'], chapters: [{ no: 1, instruction: '속도 유지' }] });
       case 'styleCheck': return J({ inconsistent: m.styleInconsistent || [] });
-      case 'judge': return J(m.judgeData || { scores: { 완성도: { score: 7, reason: '구조가 안정적', evidence: ['대파 장면'] }, 신선함: { score: 6, reason: '소재가 익숙', evidence: [] }, 문장력: { score: 7, reason: '담담', evidence: [] }, '인물 생동감': { score: 8, reason: '말투 구분', evidence: [] }, '결말의 힘': { score: 6, reason: '여운 약함', evidence: [] } }, strengths: '생활 디테일', fatalWeakness: '결말', structure: '안정', characters: '살아 있음', prose: '담담', ending: '약함', disadvantages: '소재', revisionNeeds: [{ where: '3장', what: '결말' }], finalReview: '본선 문턱', winChancePercent: 12, winChanceBasis: '주관적 추정' });
+      case 'judge': { const t = block(prompt, 'MANUSCRIPT'); const q = (t.match(/[^\n.]{6,30}\./) || [''])[0].trim(); return J(m.judgeData || { score: 86, keeps: [{ what: '생활 디테일', quote: q }, { what: '지어낸 근거', quote: '원고에 없는 문장이다' }], deductions: [{ no: 1, quote: q, problem: '해설 꼬리', fix: '빼기', points: 2 }, { no: 8, quote: '지어낸 마무리 문장이다', problem: '식상', fix: '빼기', points: 1 }], genrePenalty: { applied: false, reason: '' }, items: { 완성도: { score: 7, reason: '구조가 안정적' }, 신선함: { score: 6, reason: '소재가 익숙' }, 문장력: { score: 7, reason: '담담' }, '인물 생동감': { score: 8, reason: '말투 구분' }, '결말의 힘': { score: 6, reason: '여운 약함' } }, venue: '순문학 지면에 맞음. 분량 적합.', finalReview: '본선 문턱', winChancePercent: 12, winChanceBasis: '주관적 추정' }); }
       case 'novelToScript': { const t = block(prompt, 'NOVEL_EXCERPT'); const s = +(/S#(\d+)번호|장면 번호는 (\d+)번부터/.exec(prompt) || [0, 1, 1])[2] || 1; return { text: `S#${s}. 시장 골목 - 새벽\n정숙이 셔터를 올린다.\n정숙\n(혼잣말) ${t.slice(0, 20)}\nS#${s + 1}. 가게 안 - 새벽\n용석이 상자를 내려놓는다.`, truncated: false }; }
       case 'scriptToNovel': return { text: '정숙은 셔터를 올렸다. 냉장고 소리가 먼저 들렸다.\n용석이 상자를 내려놓았다.', truncated: false };
       case 'sceneMap': return J({ scenes: [{ target: 'S#1', source: '1장 첫 문단', relation: '유지', coreChange: false, note: '' }, { target: 'S#2', source: '(없음)', relation: '신규', coreChange: true, note: '인물 관계 변경' }] });

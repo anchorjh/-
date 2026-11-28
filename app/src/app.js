@@ -86,12 +86,15 @@
   }
 
   /* ───────────── 파일 저장(내려받기) ───────────── */
-  async function saveFile(filename, data, mime) {
+  async function saveFile(filename, data, mime, opts) {
+    opts = opts || {};
     let dl = null, inViewer = false;
     try { if (window.claude && window.claude.use) { inViewer = true; dl = await window.claude.use('downloads'); } } catch (e) { dl = null; }
     if (dl) {
       try { await dl.save({ filename, data }); toast('저장했습니다: ' + filename); return true; }
-      catch (e) { if (e && e.code === 'declined') { toast('저장을 취소했습니다.'); return false; } toast('파일을 저장하지 못했습니다: ' + ((e && (e.message || e.code)) || '알 수 없는 오류'), 'err'); return false; }
+      catch (e) {
+        if (e && e.code === 'declined') { toast('저장을 취소했습니다.'); return false; }
+        if (e && e.code === 'rejected_extension' && opts.altName) { try { await dl.save({ filename: opts.altName, data }); toast(opts.altNote || ('저장했습니다: ' + opts.altName)); return true; } catch (e2) { if (e2 && e2.code === 'declined') { toast('저장을 취소했습니다.'); return false; } } } toast('파일을 저장하지 못했습니다: ' + ((e && (e.message || e.code)) || '알 수 없는 오류'), 'err'); return false; }
     }
     if (!inViewer) {
       const a = h('a', { href: URL.createObjectURL(new Blob([data], { type: mime || 'application/octet-stream' })), download: filename });
@@ -393,19 +396,44 @@
   /* ───────────── 내보내기 ───────────── */
   function exportDialog() {
     processEditor(true);
-    const o = { fmt: 'txt', title: true, chTitles: true };
+    const o = { fmt: 'txt', title: true, chTitles: true, layout: 'blank', fixIntent: true };
     const hits = C.privacyScan(S.ver, [S.work.penName, S.work.realName].filter(Boolean));
-    const rad = (v, t, dis) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'fmt', value: v, checked: o.fmt === v, disabled: dis, onchange: () => (o.fmt = v) }), t);
+    const tplInfo = h('div', { class: 'small muted' });
+    const drawTpl = async () => { const b = await S.storage.getMeta('hwpxTpl_' + o.layout); tplInfo.textContent = b ? `서식 파일: ${b.name} (${o.layout === 'blank' ? '빈줄판' : '들여쓰기판'})` : `${o.layout === 'blank' ? '빈줄판' : '들여쓰기판'} 서식 파일이 아직 없습니다. 같은 판본의 기존 응모 파일(.hwpx)을 한 번 올려 두면 계속 씁니다.`; };
+    const hwpBox = h('div', { class: 'card stack', style: 'padding:10px;gap:6px', hidden: true },
+      h('div', { class: 'btn-row' }, ...[['blank', '빈줄판 (모든 문단 사이 빈 줄)'], ['indent', '들여쓰기판 (제목·장 제목 앞뒤만 빈 줄)']].map(([v, t]) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'hwplayout', checked: o.layout === v, onchange: () => { o.layout = v; drawTpl(); est(); } }), t))),
+      tplInfo, h('button', { class: 'btn sm', onclick: () => pickFile('.hwpx', async (f) => { const buf = new Uint8Array(await f.arrayBuffer()); let bin = ''; for (let i = 0; i < buf.length; i += 8192) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 8192)); await S.storage.setMeta('hwpxTpl_' + o.layout, { name: f.name, b64: btoa(bin) }); drawTpl(); toast('서식 파일을 저장했습니다.'); }) }, '서식 파일 올리기(.hwpx)'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (o.fixIntent = e.target.checked) }), '서식의 문단 들여쓰기가 판본과 다르면 맞추기 (빈줄판 0, 들여쓰기판 1100)'),
+      h('div', { class: 'small', id: 'hwpest' }));
+    const est = () => { const el = hwpBox.querySelector('#hwpest'); if (el) el.textContent = `예상 분량: 약 ${C.hwpSheets(S.work.title, S.ver.chapters, o.layout, o.chTitles).sheets}매 (제 추정 — 한글 문서정보로 확인하세요). 끝에 “-끝-”이 붙습니다.`; };
+    const rad = (v, t, dis) => h('label', { class: 'chk' }, h('input', { type: 'radio', name: 'fmt', value: v, checked: o.fmt === v, disabled: dis, onchange: () => { o.fmt = v; hwpBox.hidden = v !== 'hwpx'; if (v === 'hwpx') { drawTpl(); est(); } } }), t);
     modal({ title: '내보내기', body: [
       h('div', { class: 'muted' }, `현재 버전: ${S.ver.label}${S.ver.frozen ? ' (고정)' : ''}`),
-      h('div', { class: 'stack', style: 'gap:6px' }, rad('txt', 'TXT (문단마다 줄바꿈)'), rad('md', 'Markdown (장 제목 ##, 장면 구분 ***)'), rad('docx', 'DOCX (Word·한글에서 열기)' + (window.JSZip ? '' : ' — 이 환경에서는 사용할 수 없음'), !window.JSZip)),
-      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (o.title = e.target.checked) }), '작품 제목을 맨 앞에 넣기'),
-      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (o.chTitles = e.target.checked) }), '장 제목 넣기'),
+      h('div', { class: 'stack', style: 'gap:6px' }, rad('txt', 'TXT (문단마다 줄바꿈)'), rad('md', 'Markdown (장 제목 ##, 장면 구분 ***)'), rad('docx', 'DOCX (Word·한글에서 열기)' + (window.JSZip ? '' : ' — 이 환경에서는 사용할 수 없음'), !window.JSZip), rad('hwpx', '한글 HWPX — 응모용 빈줄판·들여쓰기판' + (window.JSZip ? '' : ' — 이 환경에서는 사용할 수 없음'), !window.JSZip)),
+      hwpBox,
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => (o.title = e.target.checked) }), '작품 제목을 맨 앞에 넣기 (HWPX는 항상 첫 줄이 제목)'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => { o.chTitles = e.target.checked; est(); } }), '장 제목 넣기'),
       hits.length ? h('div', { class: 'banner' }, `본문에서 신상 정보로 보이는 곳 ${hits.length}곳이 있습니다. 공모전에 낼 원고라면 “문체 통계 → 응모 전 점검”에서 확인하세요.`) : null],
       actions: (close) => [h('button', { class: 'btn', onclick: () => close() }, '취소'), h('button', { class: 'btn primary', onclick: async () => {
         const base = `${S.work.title}_${S.ver.label}`.replace(/[\\/:*?"<>|]/g, '_');
         const wt = o.title ? S.work.title : '';
         const vv = o.chTitles ? S.ver : { chapters: S.ver.chapters.map((c) => Object.assign({}, c, { title: '' })) };
+        if (o.fmt === 'hwpx') {
+          const tpl = await S.storage.getMeta('hwpxTpl_' + o.layout);
+          if (!tpl) { toast('먼저 같은 판본의 서식 파일(.hwpx)을 올려 주세요.', 'err'); return; }
+          close();
+          try {
+            const bin = atob(tpl.b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+            const lines = C.hwpLayoutLines(S.work.title, S.ver.chapters, o.layout, o.chTitles);
+            const r = await D.buildHwpx(window.JSZip, buf, lines, o.layout, { fixIntent: o.fixIntent });
+            if (!r.check.match) { toast('검증 실패: 한글 파일의 문단 글자가 원고와 다릅니다. 내보내지 않았습니다.', 'err'); return; }
+            if (r.check.intentOk === false) toast(`주의: 서식의 문단 들여쓰기(${r.check.intent})가 ${o.layout === 'blank' ? '빈줄판(0)' : '들여쓰기판(1100)'}과 다릅니다.`, 'err');
+            const fn = `${S.work.title.replace(/[\\/:*?"<>|]/g, '_')}_${o.layout === 'blank' ? '빈줄' : '들여쓰기'}`;
+            await saveFile(fn + '.hwpx', r.bytes, 'application/hwp+zip', { altName: fn + '.hwpx.zip', altNote: '이 환경은 .hwpx 저장을 막아 .hwpx.zip으로 저장했습니다. 파일 이름 끝의 .zip을 지우면 한글에서 열립니다.' });
+            toast(`검증 통과: 문단 ${r.check.paras}개 글자 일치` + (r.check.intentOk == null ? '' : ', 문단 들여쓰기 ' + (r.check.fixedIntent ? '맞춤' : '일치')) + '. 보내기 전에 한글 맞춤법 검사를 한 번 돌리세요.');
+          } catch (e) { toast('한글 파일을 만들지 못했습니다: ' + e.message, 'err'); }
+          return;
+        }
         close();
         if (o.fmt === 'txt') await saveFile(base + '.txt', C.toTxt(vv, { workTitle: wt, chapterTitles: o.chTitles }), 'text/plain');
         else if (o.fmt === 'md') await saveFile(base + '.md', C.toMarkdown(vv, { workTitle: wt }), 'text/markdown');
@@ -493,6 +521,7 @@
       h('span', {}, '이 장 ', h('b', {}, fmt(ch.withSpaces)), '자 (공백 제외 ', h('b', {}, fmt(ch.noSpaces)), ')'),
       h('span', {}, '전체 ', h('b', {}, fmt(t.withSpaces)), '자 (공백 제외 ', h('b', {}, fmt(t.noSpaces)), ')'),
       h('span', { title: t.sheetLabel }, '원고지 ', h('b', {}, String(t.sheets)), '매'),
+      (() => { const hb = C.hwpSheets(S.work.title, S.ver.chapters, 'blank'), hi = C.hwpSheets(S.work.title, S.ver.chapters, 'indent'); return h('span', { class: 'hide-focus', title: '신춘문예 응모 원고를 한글에서 뽑아 맞춘 경험식. 제 추정이므로 한글 문서정보로 확인하세요.' }, `한글 추정 빈줄판 ${hb.sheets}매 · 들여쓰기판 ${hi.sheets}매`); })(),
       h('span', { class: 'hide-focus', title: '다른 계산 방식의 결과' }, `단순 ${t.simple.withSpaces}매 · 모사 ${t.grid.sheets}매(${t.grid.lines}줄)`),
       h('span', { class: 'hide-focus muted' }, `계산: ${t.sheetLabel}`),
       h('span', { class: 'hide-focus', style: 'margin-left:auto' }, `버전: ${S.ver.label}`));
@@ -912,7 +941,8 @@
         h('dt', {}, '공백 포함'), h('dd', {}, fmt(t.withSpaces) + '자'), h('dt', {}, '공백 제외'), h('dd', {}, fmt(t.noSpaces) + '자'),
         h('dt', {}, '단순 환산'), h('dd', {}, `공백 포함 ${t.simple.withSpaces}매 · 공백 제외 ${t.simple.noSpaces}매`),
         h('dt', {}, '원고지 모사'), h('dd', {}, `${t.grid.lines}줄 → ${t.grid.sheets}매 (올림 ${t.grid.sheetsCeil}매)`),
-        h('dt', {}, '현재 기준'), h('dd', {}, h('b', {}, t.sheets + '매'), ' — ' + t.sheetLabel)));
+        h('dt', {}, '현재 기준'), h('dd', {}, h('b', {}, t.sheets + '매'), ' — ' + t.sheetLabel),
+        h('dt', {}, '한글 추정'), h('dd', {}, `빈줄판 ${C.hwpSheets(w.title, S.ver.chapters, 'blank').sheets}매 · 들여쓰기판 ${C.hwpSheets(w.title, S.ver.chapters, 'indent').sheets}매 (제 추정 — 한글 문서정보로 확인)`)));
     }
     draw();
     return h('div', { class: 'card stack' }, h('h2', {}, `원고지 계산 — ${w.title}`),

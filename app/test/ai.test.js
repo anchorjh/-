@@ -85,9 +85,10 @@ test('extractJSON: 코드펜스·앞뒤 말이 섞여도 읽는다', () => {
   assert.deepEqual(A.extractJSON('결과: {"a":2} 끝'), { a: 2 });
   assert.throws(() => A.extractJSON('없음'), (e) => e.code === 'invalid_json');
 });
-test('verdictOf: 점수 평균으로 등급을 정한다', () => {
-  const mk = (n) => Object.fromEntries(A.JUDGE_KEYS.map((k) => [k, { score: n }]));
-  assert.equal(A.verdictOf(mk(9)).grade, 'S'); assert.equal(A.verdictOf(mk(7)).grade, 'A'); assert.equal(A.verdictOf(mk(6)).grade, 'B'); assert.equal(A.verdictOf(mk(4)).grade, 'C'); assert.equal(A.verdictOf(mk(2)).grade, 'D');
+test('scoreVerdict·scoreCorrection: 신춘문예 100점 눈금과 보정 규칙', () => {
+  assert.deepEqual([88, 87, 85, 84, 80, 79, 60].map((n) => A.scoreVerdict(n).grade), ['S', 'A+', 'A+', 'A', 'A', 'B', 'C']);
+  assert.equal(A.scoreVerdict(86).label, '당선 경쟁권'); assert.equal(A.scoreVerdict(79).submit, '내지 않는 쪽을 권함');
+  assert.equal(A.scoreCorrection(87, 0).corrected, 86); assert.equal(A.scoreCorrection(87, 0.4).corrected, 85); assert.match(A.scoreCorrection(87, 0.4).reason, /2점 낮춤/);
 });
 test('buildJudgeInput: 짧으면 전문, 길면 읽은 범위를 솔직히 밝힌다', () => {
   const v = C.makeVersion({ workId: 'w', chapters: Array.from({ length: 6 }, (_, i) => C.newChapter('장' + (i + 1), prose('장' + i, 9000))) });
@@ -298,7 +299,7 @@ test('원클릭: 10단계가 순서대로 돌고, 교열·연속성·심사 보�
   assert.ok(r.proofread.applied.length >= 1 && /돼요/.test(r.proofread.applied[0].fixed), '확정 오류는 반영');
   assert.ok(r.proofread.recommended.length >= 1, '권장은 반영하지 않고 목록으로');
   assert.equal(r.continuity.fixed.length >= 1, true); assert.equal(r.continuity.confirm.some((c) => c.maybeIntentional), true, '의도 가능성은 작가 확인으로');
-  assert.ok(r.judge.verdict.grade && r.judge.disclaimer.includes('주관적 추정'));
+  assert.ok(r.judge.verdict.grade && r.judge.disclaimer.includes('주관적 추정')); assert.equal(r.judge.afterRevision, true); assert.equal(r.judge.verdict.correction.delta, -2, '개고본은 2점 보정');
   assert.ok(r.diff && r.final.chars > 0 && Array.isArray(r.examples));
   const res = await env.storage.getVersion(job.resultVersionId); assert.ok(C.versionText(res).includes('돼요'));
   assert.equal((await env.storage.getWork(work.id)).reviews.length, 1, '심사 기록이 작품에 남는다');
@@ -315,16 +316,25 @@ test('원클릭: 모델이 한 장 개고를 거부하면 그 장은 원문 유�
 });
 
 /* ───────── 심사 ───────── */
-test('심사: 등급은 점수로 계산, 읽은 범위·면책 문구 포함, 작품에 기록', async () => {
+test('심사: 100점 눈금, 원고에 없는 인용은 버리고, 보정 점수로 등급, 읽은 범위·면책, 작품에 기록', async () => {
   const env = setup({}); const work = newWork(); await env.storage.putWork(work);
-  const v = await baseVersion(env, work, '본문입니다.');
+  const v = await baseVersion(env, work, '정숙은 행주를 접어 올렸다. 그게 더 부끄러웠다.');
   const job = A.buildJob('judge', work, { versionId: v.id }); await env.storage.putJob(job); await env.runner.run(job);
-  const j = job.report.judge; assert.equal(j.verdict.grade, 'B'); assert.match(j.coverage, /전체 2개 장의 전문/); assert.match(j.disclaimer, /실제 심사 결과를 예측하지 못합니다/);
+  const j = job.report.judge;
+  assert.equal(j.scale, 100); assert.equal(j.verdict.raw, 86); assert.equal(j.verdict.score, 85, '작가 원고: 1점 보정'); assert.equal(j.verdict.grade, 'A+');
+  assert.equal(j.report.deductions.length, 1, '지어낸 감점 인용은 버림'); assert.equal(j.report.keeps.length, 1); assert.equal(j.report.droppedQuotes, 2);
+  assert.match(j.coverage, /전체 2개 장의 전문/); assert.match(j.disclaimer, /실제 심사 결과를 예측하지 못합니다/);
   assert.equal((await env.storage.getWork(work.id)).reviews[0].versionId, v.id);
-  assert.match(env.sample.mock.calls[0].prompt, /점수 기준/);
+  const p = env.sample.mock.calls[0].prompt; assert.match(p, /88 이상 당선권 상단/); assert.match(p, /그게 더 부끄러웠다/); assert.match(p, /칭찬으로 감점을 덮지 않는다/); assert.match(p, /한글 매수 추정 빈줄판/);
+});
+test('심사: AI가 고친 버전은 2점 보정', async () => {
+  const env = setup({}); const work = newWork(); await env.storage.putWork(work);
+  const v = await baseVersion(env, work, '정숙은 행주를 접어 올렸다.'); v.chapters[0].paragraphs[0].source = 'ai-edit'; await env.storage.putVersion(v);
+  const job = A.buildJob('judge', work, { versionId: v.id }); await env.storage.putJob(job); await env.runner.run(job);
+  assert.equal(job.report.judge.verdict.score, 84); assert.equal(job.report.judge.verdict.correction.delta, -2);
 });
 test('심사: 점수 형식이 틀리면 재요청 뒤 실패로 처리(만들어 채우지 않는다)', async () => {
-  const env = setup({}); env.sample.mock.judgeData = { scores: { 완성도: { score: 7 } } };
+  const env = setup({}); env.sample.mock.judgeData = { keeps: [] };
   const work = newWork(); await env.storage.putWork(work); const v = await baseVersion(env, work, '본문');
   const job = A.buildJob('judge', work, { versionId: v.id }); await env.storage.putJob(job); await env.runner.run(job);
   assert.equal(job.status, 'paused'); assert.equal(job.steps[0].status, 'failed'); assert.equal((await env.storage.getWork(work.id)).reviews, undefined);
@@ -537,4 +547,53 @@ test('제안: 감정 패스는 문장을 늘릴 수 있고(최대 6배), 최대 
   const props = job.state.proposals.filter((p) => p.chapter === 0);
   assert.ok(props.some((p) => /손끝이 떨려/.test(p.new)), '크게 늘어난 제안도 통과'); assert.ok(props.length <= 4, '장당 최대 4곳: ' + props.length);
   assert.match(env.sample.mock.calls.find((c) => c.kind === 'edits').prompt, /최대 4곳/);
+});
+
+/* ───────── 신춘문예 기준: 통합 패스, 씨·거둠 보호, 숫자 연쇄 ───────── */
+test('제안: 심사기준 통합 패스는 원고 전체를 한 번에 보고, old 는 원고 전체에서 정확히 한 번이어야 한다', async () => {
+  const { env, job: _j, work, base } = await editsSetup(['심사기준']);
+  const job = A.buildJob('edits', work, { baseVersionId: base.id, passes: ['심사기준'], maxEdits: 8, whole: true }, { chapterCount: 2 }); await env.storage.putJob(job);
+  assert.deepEqual(job.steps.filter((s) => s.kind === 'edit_pass').map((s) => s.arg), [-1], '한 단계');
+  env.sample.mock.editsHook = (pass, t) => ({ edits: [
+    { old: '그것이 사랑이라는 것을 알았다.', new: '', tag: '해설', why: '해설 꼬리' },
+    { old: '장갑을 벗었다.', new: '장갑을 벗어 상자 위에 던졌다.', tag: '화자', why: '동작으로' },
+    { old: '편지를 꺼내 보지 않았다.', new: '편지를 꺼내 보지 않았다는 것을, 아주 길게 늘여서 말했다.', tag: '해설', why: '늘림' },
+    { old: '그대로 두었다', new: '두었다', tag: '주저동작', why: 'x' } ], notes: ['기능인물: 장부 주인, 한 장면 더'] });
+  await env.runner.run(job); assert.equal(job.status, 'done', job.pausedReason);
+  const p = env.sample.mock.calls.find((c) => c.kind === 'edits').prompt;
+  assert.match(p, /【1장 제1장】/); assert.match(p, /【2장 제2장】/); assert.match(p, /정합\(tag "정합"\)/); assert.match(p, /씨와 거둠의 짝이 깨지면 빼지 않는다/);
+  const props = job.state.proposals;
+  assert.ok(props.some((x) => x.chapter === 0 && x.tag === '해설') && props.some((x) => x.chapter === 1 && x.tag === '화자'), JSON.stringify(props.map((x) => [x.chapter, x.tag])));
+  assert.ok(job.report.rejectedCounts['“해설” 고침은 문장을 늘릴 수 없음'] >= 1);
+  assert.ok(job.report.rejectedCounts['원고에 여러 번 나옴(앞뒤 글자를 늘려야 함)'] >= 1, '장을 넘어서도 중복은 걸러진다');
+  assert.ok(job.report.notes.some((n) => /기능인물/.test(n.note)));
+});
+test('제안: 씨와 거둠의 짝을 깨뜨리는 삭제는 코드가 거절한다', async () => {
+  const { env, job } = await editsSetup(['해설']);
+  env.sample.mock.diagEditsHook = () => ({ seedMap: [{ seed: '편지를 꺼내 보지 않았다.', harvest: '장갑을 벗었다.', note: '' }], problems: [], notes: [] });
+  env.sample.mock.editsHook = (pass, t) => ({ edits: [{ old: '편지를 꺼내 보지 않았다.', new: '', tag: pass, why: '빼기' }, { old: '그것이 사랑이라는 것을 알았다.', new: '', tag: pass, why: '해설' }], notes: [] });
+  await env.runner.run(job);
+  assert.ok(job.report.rejectedCounts['씨와 거둠의 짝을 깨뜨림'] >= 1); assert.ok(!job.state.proposals.some((x) => /편지를/.test(x.old)));
+  assert.match(env.sample.mock.calls.find((c) => c.kind === 'edits').prompt, /SEED_HARVEST_PAIRS/);
+});
+test('개고 마무리: 바꾼 숫자가 다른 곳에 남으면 연쇄 점검에 걸리고, 대조표가 만들어진다', async () => {
+  const env = setup({}); const work = newWork(); await env.storage.putWork(work);
+  const base = await baseVersion(env, work, '', { chapters: [C.newChapter('1장', '외상은 5만 원이었다. [문제] 정숙이 말했다.'), C.newChapter('2장', '모자란 돈은 5만 원이었다.')] });
+  env.sample.mock.reviseHook = (t) => t.replace('외상은 5만 원이었다.', '외상은 3만 원이었다.').replace(/\[문제\] ?/g, '');
+  const job = A.buildJob('revise', work, { level: 3, automation: '균형형', baseVersionId: base.id, scope: [0], loop: { on: false } }, { chapterCount: 2 }); await env.storage.putJob(job); await env.runner.run(job);
+  assert.deepEqual(job.report.cascade.map((x) => x.token), ['5만 원']);
+  assert.ok(job.report.table.some((x) => x.tag === '수정' && /5만 원/.test(x.old) && /3만 원/.test(x.new)));
+});
+test('집필: 설계의 한 줄 핵과 씨·거둠이 설정집과 장면 쓰기에 전달된다', async () => {
+  const env = setup({}); const w0 = newWork(); await env.storage.putWork(w0);
+  env.sample.mock.designExtra = { core: '외상장부가 관계의 장부로 뒤집힌다', seeds: [{ seed: '젖은 행주', plantIn: 1, harvestIn: 2, how: '마지막에 다시 접는다' }] };
+  const { work } = await designed(env, w0);
+  assert.equal(work.bible.design.core, '외상장부가 관계의 장부로 뒤집힌다'); assert.equal(work.bible.design.seeds[0].harvestIn, 2);
+  await drafted(env, work);
+  const c1 = env.sample.mock.calls.find((c) => c.kind === 'writeScene' && /1장 "/.test(c.prompt)).prompt, c2 = env.sample.mock.calls.find((c) => c.kind === 'writeScene' && /2장 "/.test(c.prompt)).prompt;
+  assert.match(c1, /젖은 행주\(이 장에서 심는다/); assert.match(c2, /젖은 행주\(이 장에서 거둔다/); assert.match(c1, /한 줄 핵/);
+  assert.match(env.sample.mock.calls.find((c) => c.kind === 'design').prompt, /무엇이 뒤집히는가/);
+});
+test('교열: 따옴표·한자·사투리 원문 유지, 고증은 작가 확인으로 분리하라는 지시', () => {
+  const p = P.T.proofread({ text: 'x' }); assert.match(p, /따옴표 모양, 한자 병기, 사투리 표기는 원문대로/); assert.match(p, /\[고증\]/);
 });

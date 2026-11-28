@@ -53,6 +53,8 @@
     if (!isA(o.chapters) || !o.chapters.length) e.push('chapters 누락');
     else o.chapters.forEach((c, i) => { if (!isO(c) || !isS(c.title)) e.push(`${i + 1}장 title 누락`); else { c.no = i + 1; if (!isA(c.keyEvents)) c.keyEvents = []; if (!isS(c.summary)) c.summary = ''; if (!isA(c.scenes) || !c.scenes.length) c.scenes = [{ summary: c.summary, targetChars: +c.targetChars || 0 }]; c.scenes.forEach((s) => { if (!isS(s.summary)) s.summary = ''; if (!isS(s.emotion)) s.emotion = ''; s.targetChars = +s.targetChars || 0; }); c.targetChars = +c.targetChars || 0; } });
     ['relations', 'events', 'twists'].forEach((k) => { if (!isA(o[k])) o[k] = []; });
+    if (!isS(o.core)) o.core = '';
+    o.seeds = (isA(o.seeds) ? o.seeds : []).filter((x) => isO(x) && isS(x.seed)).map((x) => ({ seed: x.seed, plantIn: Math.round(+x.plantIn) || null, harvestIn: Math.round(+x.harvestIn) || null, how: isS(x.how) ? x.how : '' }));
     return e;
   };
   V.diagnose = (o) => { if (!isO(o)) return ['객체가 아닙니다']; if (!isA(o.issues)) return ['issues 누락']; if (!isA(o.aiTells)) o.aiTells = []; if (!isS(o.summary)) o.summary = ''; const sev = ['치명', '중요', '경미']; o.issues = o.issues.filter((i) => isO(i)).map((i, k) => ({ id: isS(i.id) && i.id ? i.id : 'I' + (k + 1), severity: sev.includes(i.severity) ? i.severity : '중요', type: i.type || '', quote: isS(i.quote) ? i.quote : '', problem: isS(i.problem) ? i.problem : '', fix: isS(i.fix) ? i.fix : '' })); return []; };
@@ -66,18 +68,31 @@
   V.styleCheck = (o) => { if (!isO(o) || !isA(o.inconsistent)) return ['inconsistent 누락']; return []; };
   V.sceneMap = (o) => { if (!isO(o) || !isA(o.scenes)) return ['scenes 누락']; o.scenes = o.scenes.filter(isO).map((s) => ({ target: String(s.target || ''), source: String(s.source || ''), relation: ['유지', '변경', '삭제', '신규'].includes(s.relation) ? s.relation : '변경', coreChange: !!s.coreChange, note: s.note || '' })); return []; };
   V.edits = (o) => { if (!isO(o) || !isA(o.edits)) return ['edits 누락']; if (!isA(o.notes)) o.notes = []; o.edits = o.edits.filter((e) => isO(e) && isS(e.old) && isS(e.new)).map((e) => ({ old: e.old, new: e.new, tag: isS(e.tag) ? e.tag : '', why: isS(e.why) ? e.why : '' })); o.notes = o.notes.filter(isS); return []; };
-  V.diagEdits = (o) => { if (!isO(o) || !isA(o.problems)) return ['problems 누락']; if (!isA(o.seedMap)) o.seedMap = []; if (!isA(o.notes)) o.notes = []; const cats = ['해설', '반복', '주저동작', '소품', '어휘', '감정평탄']; o.problems = o.problems.filter((p) => isO(p) && isS(p.quote)).map((p) => ({ category: cats.includes(p.category) ? p.category : '해설', quote: p.quote, note: isS(p.note) ? p.note : '', count: isN(+p.count) ? +p.count : null })); o.seedMap = o.seedMap.filter((x) => isO(x) && isS(x.seed)).map((x) => ({ seed: x.seed, harvest: isS(x.harvest) && x.harvest ? x.harvest : null, note: isS(x.note) ? x.note : '' })); return []; };
+  V.diagEdits = (o) => { if (!isO(o) || !isA(o.problems)) return ['problems 누락']; if (!isA(o.seedMap)) o.seedMap = []; if (!isA(o.notes)) o.notes = []; const cats = ['해설', '반복', '주저동작', '소품', '어휘', '감정평탄', '정합', '화자', '요약', '기능인물', '마무리']; o.problems = o.problems.filter((p) => isO(p) && isS(p.quote)).map((p) => ({ category: cats.includes(p.category) ? p.category : '해설', quote: p.quote, note: isS(p.note) ? p.note : '', count: isN(+p.count) ? +p.count : null })); o.seedMap = o.seedMap.filter((x) => isO(x) && isS(x.seed)).map((x) => ({ seed: x.seed, harvest: isS(x.harvest) && x.harvest ? x.harvest : null, note: isS(x.note) ? x.note : '' })); return []; };
   V.linkCheck = (o) => { if (!isO(o)) return ['객체가 아닙니다']; o.ok = !!o.ok; if (!isA(o.issues)) o.issues = []; o.issues = o.issues.filter(isO).map((i) => ({ where: i.where || '', problem: i.problem || '', quote: i.quote || '' })); return []; };
   V.period = (o) => { if (!isO(o) || !isA(o.items)) return ['items 누락']; const cats = ['확인됨', '추정', '미확인', '시대착오']; o.items = o.items.filter((i) => isO(i) && isS(i.quote)).map((i) => ({ category: cats.includes(i.category) ? i.category : '미확인', quote: i.quote, claim: i.claim || '', basis: i.basis || '', suggestion: i.suggestion || '' })); return []; };
   const JUDGE_KEYS = ['완성도', '신선함', '문장력', '인물 생동감', '결말의 힘'];
   V.judge = (o) => {
-    if (!isO(o) || !isO(o.scores)) return ['scores 누락'];
-    const e = [];
-    JUDGE_KEYS.forEach((k) => { const s = o.scores[k]; if (!isO(s) || !isN(+s.score)) e.push(k + ' 점수 누락'); else { s.score = Math.min(10, Math.max(1, +s.score)); if (!isS(s.reason)) s.reason = ''; if (!isA(s.evidence)) s.evidence = []; } });
-    ['strengths', 'fatalWeakness', 'structure', 'characters', 'prose', 'ending', 'disadvantages', 'finalReview'].forEach((k) => { if (!isS(o[k])) o[k] = ''; });
-    if (!isA(o.revisionNeeds)) o.revisionNeeds = [];
-    return e;
+    if (!isO(o) || !isN(+o.score)) return ['score(100점) 누락'];
+    o.score = Math.round(Math.min(100, Math.max(0, +o.score)));
+    o.keeps = (isA(o.keeps) ? o.keeps : []).filter(isO).map((k) => ({ what: isS(k.what) ? k.what : '', quote: isS(k.quote) ? k.quote : '' }));
+    o.deductions = (isA(o.deductions) ? o.deductions : []).filter((d) => isO(d) && isS(d.quote)).map((d) => ({ no: Math.min(8, Math.max(1, Math.round(+d.no) || 1)), quote: d.quote, problem: isS(d.problem) ? d.problem : '', fix: isS(d.fix) ? d.fix : '', points: isN(+d.points) ? +d.points : null }));
+    o.genrePenalty = isO(o.genrePenalty) ? { applied: !!o.genrePenalty.applied, reason: isS(o.genrePenalty.reason) ? o.genrePenalty.reason : '' } : { applied: false, reason: '' };
+    o.items = isO(o.items) ? o.items : {};
+    JUDGE_KEYS.forEach((k) => { const it = o.items[k]; o.items[k] = isO(it) && isN(+it.score) ? { score: Math.min(10, Math.max(1, Math.round(+it.score))), reason: isS(it.reason) ? it.reason : '' } : null; });
+    ['venue', 'finalReview', 'winChanceBasis'].forEach((k) => { if (!isS(o[k])) o[k] = ''; });
+    return [];
   };
+  // 신춘문예 단편 눈금: 88 이상 S(당선권 상단), 85~87 당선 경쟁권, 80~84 A(낼 만함), 80 미만은 내지 않는 쪽을 권함
+  function scoreVerdict(score) {
+    const g = score >= 88 ? 'S' : score >= 85 ? 'A+' : score >= 80 ? 'A' : score >= 70 ? 'B' : 'C';
+    return { score, grade: g, label: { S: '당선권 상단', 'A+': '당선 경쟁권', A: '낼 만함', B: '내지 않는 쪽을 권함', C: '고쳐 써야 함' }[g], submit: score >= 85 ? '응모 권함' : score >= 80 ? '낼 만하나 당선권은 아님' : '내지 않는 쪽을 권함' };
+  }
+  // 점수 보정 규칙: 방금 읽은 원고는 후해지므로 1점, AI가 쓰거나 고친 문장이 든 원고는 2점 낮춘다.
+  function scoreCorrection(raw, aiShare) {
+    const corr = aiShare > 0 ? -2 : -1;
+    return { raw, corrected: Math.max(0, raw + corr), delta: corr, reason: aiShare > 0 ? `AI가 쓰거나 고친 문장이 든 버전(AI 비율 ${Math.round(aiShare * 100)}%)이라 같은 계열 모델의 평가가 후해지는 것을 감안해 2점 낮춤` : '방금 읽은 원고는 평가가 후해지는 경향이 있어 1점 낮춤' };
+  }
   function verdictOf(scores) {
     const avg = JUDGE_KEYS.reduce((a, k) => a + scores[k].score, 0) / JUDGE_KEYS.length;
     const v = avg >= 8.5 ? 'S' : avg >= 7 ? 'A' : avg >= 5.5 ? 'B' : avg >= 3.5 ? 'C' : 'D';
@@ -158,7 +173,9 @@
     o = Object.assign({ maxChars: 5000, upTo: null }, o || {});
     const b = work.bible || {}, d = b.design || {}, parts = [];
     if (b.idea && b.idea.logline) parts.push('로그라인: ' + b.idea.logline);
+    if (d.core) parts.push('한 줄 핵(무엇이 뒤집히는가): ' + d.core);
     if (d.synopsis) parts.push('시놉시스: ' + clip(d.synopsis, 1200));
+    if (d.seeds && d.seeds.length) parts.push('심을 것과 거둘 것: ' + d.seeds.map((x) => `${x.seed}(${x.plantIn || '?'}장에 심고 ${x.harvestIn || '?'}장에서 거둠)`).join('; '));
     const chars = (d.characters && d.characters.length ? d.characters : b.extractedCharacters || []);
     if (chars.length) parts.push('등장인물:\n' + chars.slice(0, 14).map((c) => `- ${c.name}(${c.age || '?'}${c.role ? ', ' + c.role : ''})${c.desire ? ' 욕망: ' + c.desire : ''}${c.traits ? ' 특징: ' + c.traits : ''}${c.speech ? ' 말투: ' + c.speech : ''}`).join('\n'));
     if (d.relations && d.relations.length) parts.push('관계: ' + d.relations.slice(0, 12).map((r) => `${r.a}-${r.b}:${r.relation}`).join(', '));
@@ -276,7 +293,7 @@
       steps.push(step('judge', null, '⑩ 최종 심사위원 평가'));
     } else if (type === 'edits') {
       steps.push(step('prep', null, '작업 준비'), step('diag_edits', null, '진단(씨·거둠 지도, 문제 목록)'));
-      (params.passes || []).forEach((ps) => scope.forEach((i) => steps.push(Object.assign(step('edit_pass', i, `${i + 1}장 · ${ps} 패스`), { pass: ps }))));
+      (params.passes || []).forEach((ps) => { if (P.PASSES[ps] && P.PASSES[ps].whole && params.whole) steps.push(Object.assign(step('edit_pass', -1, `원고 전체 · ${ps} 패스`), { pass: ps })); else scope.forEach((i) => steps.push(Object.assign(step('edit_pass', i, `${i + 1}장 · ${ps} 패스`), { pass: ps }))); });
       steps.push(step('finalize_edits', null, '제안 정리'));
     } else if (type === 'proofread') {
       steps.push(step('prep', null, '작업 준비'));
@@ -417,6 +434,8 @@
   }
 
   /* ───────────── 단계 처리기 ───────────── */
+  // 다시 쓰기형 개고의 진단 초점: 서사 점검 + 신춘문예 심사 감점 8항목
+  const DIAG_FOCUS = '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(type은 "감정"), 결말의 필연성을 보고, 신춘문예 심사 감점 항목도 찾는다: ' + P.deductionsText().replace(/\n/g, ' / ');
   const HANDLERS = {};
   const chapterTarget = (work, i) => { const c = work.bible.design.chapters[i]; return (c && c.targetChars) || 0; };
 
@@ -485,7 +504,8 @@
       const prevTail = k > 0 ? lastChars(state.scenes.join('\n'), 1200) : (i > 0 ? lastChars(C.chapterText(ver.chapters[i - 1]), 1200) : '');
       const sums = (work.bible.chapterSummaries || []).slice(0, i).map((s, n) => `${n + 1}장: ${clip(s, 200)}`).join('\n');
       const target = Math.max(200, scenes[k].targetChars || Math.round(ch.targetChars / scenes.length));
-      const baseArgs = { chapterNo: i + 1, chapterTitle: ch.title, sceneNo: k + 1, sceneTotal: scenes.length, targetChars: target, isFirst: k === 0 && i === 0, isLast: k === scenes.length - 1 };
+      const seedsHere = (d.seeds || []).filter((x) => x.plantIn === i + 1 || x.harvestIn === i + 1).map((x) => `${x.seed}(${x.plantIn === i + 1 ? '이 장에서 심는다' : '이 장에서 거둔다'}${x.how ? ': ' + x.how : ''})`).join('; ');
+      const baseArgs = { chapterNo: i + 1, chapterTitle: ch.title, sceneNo: k + 1, sceneTotal: scenes.length, targetChars: target, isFirst: k === 0 && i === 0, isLast: k === scenes.length - 1, seeds: seedsHere };
       let text = '';
       const scenePlan = scenes[k].summary + (scenes[k].emotion ? `\n정서적 정점: ${scenes[k].emotion}` : '');
       const wsPrompt = P.T.writeScene(work, Object.assign(baseArgs, { bible: bibleText(work, { maxChars: 4500, upTo: i }), chapterPlan: `${ch.title} — 목표: ${ch.goal || ''}\n요약: ${ch.summary}\n핵심 사건: ${(ch.keyEvents || []).join('; ')}\n시점 인물: ${ch.pov || ''}`, scenePlan, prevSummary: sums, tail: prevTail }));
@@ -579,7 +599,7 @@
     const S = ctx.job.state.chapters; const state = S[i] = S[i] || {};
     let text = C.chapterText(base.chapters[i]);
     if (bytes(text) > 180000) { text = text.slice(0, 50000); ctx.warn(`${i + 1}장이 너무 길어 앞 50,000자만 진단했습니다.`); }
-    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text, focus: ctx.job.params.focus || '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 불필요한 설명, 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(type은 "감정"), 결말의 필연성을 본다.', notes: work.todo }) });
+    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text, focus: ctx.job.params.focus || DIAG_FOCUS, notes: work.todo }) });
     state.issuesBefore = r.data.issues; state.aiTells = r.data.aiTells; state.summary = r.data.summary;
   };
   HANDLERS.strategy = async (ctx) => {
@@ -655,7 +675,7 @@
     const work = await ctx.getWork(), ver = await ctx.loadResult(), max = (job.params.loop && job.params.loop.max) || 2;
     const newText = C.chapterText(ver.chapters[i]);
     // 수정 의도를 모르는 별도 호출로 다시 진단한다(자기 평가 편향 방지).
-    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 독립 재진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text: newText, focus: '인과관계, 인물 행동의 동기, 장면의 기능과 속도, 대사의 현실성, 불필요한 설명, 사건의 무게에 비해 감정이 밋밋하게 처리된 곳(type은 "감정"), 결말의 필연성을 본다.' }) });
+    const r = await ctx.call({ role: '구조편집자', task: 'diagnose', label: `${i + 1}장 독립 재진단`, tier: 'default', json: true, validate: V.diagnose, prompt: P.T.diagnose(work, { label: `${i + 1}장`, bible: bibleText(work, { upTo: i + 1 }), text: newText, focus: DIAG_FOCUS }) });
     const prevIssues = (st.iter > 1 ? state.issuesNow : state.issuesBefore) || [];
     const next = r.data.issues.map((x, k) => Object.assign({}, x, { id: 'N' + (k + 1) }));
     let trk = { previous: [], newIssueIds: [] };
@@ -760,6 +780,9 @@
       J.report.added = d.rows.filter((r) => r.type === 'add' && r.b.text.trim()).slice(0, 40).map((r) => ({ chapter: r.b.chapterTitle, text: r.b.text }));
       J.report.examples = d.rows.filter((r) => r.type === 'mod').sort((x, y) => Math.abs(y.b.text.length - y.a.text.length) - Math.abs(x.b.text.length - x.a.text.length)).slice(0, 12).map((r) => ({ chapter: r.a.chapterTitle, before: r.a.text, after: r.b.text }));
       J.report.base = { chars: J.state.baseChars, label: base.label };
+      const changes = d.rows.filter((r) => r.type !== 'same').map((r) => ({ tag: r.type === 'del' ? '삭제' : r.type === 'add' ? '추가' : '수정', old: r.a ? r.a.text : '', new: r.b ? r.b.text : '' }));
+      J.report.table = changes.slice(0, 400);
+      J.report.cascade = C.numberCascade(changes, C.versionText(ver));
     }
     ver.ai = Object.assign(ver.ai || {}, { unprocessed: J.report.unprocessed });
     await ctx.saveVer();
@@ -779,6 +802,8 @@
     J.state.proposals = props; J.report.proofread = rep; J.report.proposalsBase = ver.id;
     J.report.final = { chars: C.countWithSpaces(C.versionText(ver)), chapters: ver.chapters.length };
     const base = await ctx.base(); J.report.diff = C.diffVersions(base, ver).summary;
+    J.report.table = rep.applied.map((f) => ({ tag: '교열', old: f.orig, new: f.fixed }));
+    J.report.cascade = C.numberCascade(J.report.table, C.versionText(ver));
     ver.ai = Object.assign(ver.ai || {}, { unprocessed: J.report.unprocessed }); await ctx.saveVer();
   }
 
@@ -801,26 +826,41 @@
   };
   const A_bytes = (s) => new TextEncoder().encode(String(s)).length;
   HANDLERS.edit_pass = async (ctx, st) => {
-    const J = ctx.job, base = await ctx.base(), work = await ctx.getWork(), ci = st.arg, ch = base.chapters[ci], def = P.PASSES[st.pass];
-    const chText = C.chapterText(ch); if (!chText.trim()) return;
+    const J = ctx.job, base = await ctx.base(), work = await ctx.getWork(), def = P.PASSES[st.pass];
+    const whole = st.arg === -1;
+    // 원고 전체를 함께 볼 때는 모든 장의 단락을 하나로 이어 검증한다(old 는 원고 전체에서 정확히 한 번).
+    const chOfPara = new Map();
+    const ch = whole ? { paragraphs: base.chapters.flatMap((c, ci) => c.paragraphs.map((p) => { chOfPara.set(p.id, ci); return p; })) } : base.chapters[st.arg];
+    if (!whole) ch.paragraphs.forEach((p) => chOfPara.set(p.id, st.arg));
+    const scopeText = whole ? base.chapters.map((c, i) => `【${i + 1}장${c.title ? ' ' + c.title : ''}】\n${C.chapterText(c)}`).join('\n\n') : C.chapterText(ch);
+    if (!scopeText.replace(/【[^】]*】/g, '').trim()) return;
     const props = J.state.proposals = J.state.proposals || [], profile = await profileOf(ctx, work);
-    const probs = ((J.state.diagnosis && J.state.diagnosis.problems) || []).filter((p) => def.cats.includes(p.category) && chText.includes(p.quote));
+    const dg = J.state.diagnosis || {};
+    const probs = (dg.problems || []).filter((p) => def.cats.includes(p.category) && scopeText.includes(p.quote));
+    const pairs = (dg.seedMap || []).filter((x) => x.harvest);
+    const seeds = pairs.filter((x) => scopeText.includes(x.seed) || scopeText.includes(x.harvest)).map((x) => ({ seed: x.seed, harvest: x.harvest }));
     const rejectedList = (work.rejectedEdits || []).slice(-40).map((r) => ({ old: r.old, new: r.new }));
     const rejectedKeys = new Set((work.rejectedEdits || []).map((r) => C.editKey(r.old, r.new)));
     const words = C.manuscriptWordSet(base);
-    const maxEdits = Math.min(J.params.maxEdits || 8, def.maxEdits || 99);
-    const parts = chText.length <= 8000 ? [ch.paragraphs.map((p) => p.text)] : chunkParas(ch.paragraphs.map((p) => p.text), 6000);
+    const nCh = Math.max(1, base.chapters.length);
+    const maxEdits = whole ? Math.min(40, (J.params.maxEdits || 8) * nCh) : Math.min(J.params.maxEdits || 8, def.maxEdits || 99);
+    const label = whole ? '원고 전체' : `${st.arg + 1}장`;
+    const parts = whole ? [scopeText] : (scopeText.length <= 8000 ? [scopeText] : chunkParas(ch.paragraphs.map((p) => p.text), 6000).map((x) => x.join('\n')));
+    const touches = (old, nw, q) => q && (old.includes(q) || (q.includes(old) && old.length >= 6)) && !nw.includes(q);
     for (let k = 0; k < parts.length; k++) {
-      const text = parts[k].join('\n');
-      const r = await ctx.call({ role: '문장편집자', task: 'edits', label: `${ci + 1}장 ${st.pass}` + (parts.length > 1 ? ` (${k + 1}/${parts.length})` : ''), tier: 'complex', json: true, validate: V.edits, prompt: P.T.editPass(work, { pass: st.pass, profile, maxEdits, text, partial: parts.length > 1, problems: probs.filter((p) => text.includes(p.quote)), rejected: rejectedList }) });
-      const v = C.verifyEdits(r.data.edits, ch, { pass: st.pass, maxEdits, rejectedKeys, shorten: def.shorten, maxGrow: def.maxGrow, words, noveltyCheck: st.pass !== '어휘' });
+      const text = parts[k];
+      const r = await ctx.call({ role: '문장편집자', task: 'edits', label: `${label} ${st.pass}` + (parts.length > 1 ? ` (${k + 1}/${parts.length})` : ''), tier: 'complex', json: true, validate: V.edits, prompt: P.T.editPass(work, { pass: st.pass, profile, maxEdits, text, partial: parts.length > 1, problems: probs.filter((p) => text.includes(p.quote)), rejected: rejectedList, seeds }) });
+      const v = C.verifyEdits(r.data.edits, ch, { pass: st.pass, maxEdits, rejectedKeys, shorten: def.shorten, shortenTags: def.shortenTags || [], maxGrow: def.maxGrow, words, noveltyCheck: st.pass !== '어휘' });
       v.ok.forEach((e) => {
+        if (pairs.some((x) => touches(e.old, e.new, x.seed) || touches(e.old, e.new, x.harvest))) { v.rejected.push({ edit: e, reason: '씨와 거둠의 짝을 깨뜨림' }); return; }
         if (props.some((p) => p.paraId === e.paraId && e.start < p.end && p.start < e.end)) { v.rejected.push({ edit: e, reason: '다른 패스의 제안과 겹침' }); return; }
-        props.push(Object.assign(e, { id: C.uid('pr'), chapter: ci, pass: st.pass, status: 'pending', level: null }));
+        const ci = chOfPara.get(e.paraId);
+        const pi = base.chapters[ci].paragraphs.findIndex((p) => p.id === e.paraId);
+        props.push(Object.assign(e, { id: C.uid('pr'), chapter: ci, paraIndex: pi, pass: st.pass, tag: e.tag || st.pass, status: 'pending', level: null }));
       });
       const counts = J.report.rejectedCounts = J.report.rejectedCounts || {}, samples = J.report.rejectedSamples = J.report.rejectedSamples || [];
-      v.rejected.forEach((x) => { counts[x.reason] = (counts[x.reason] || 0) + 1; if (samples.length < 60) samples.push({ chapter: ci + 1, pass: st.pass, reason: x.reason, old: String(x.edit.old || '').slice(0, 60) }); });
-      (r.data.notes || []).forEach((n) => { (J.report.notes = J.report.notes || []).push({ chapter: ci + 1, pass: st.pass, note: n }); });
+      v.rejected.forEach((x) => { counts[x.reason] = (counts[x.reason] || 0) + 1; if (samples.length < 60) samples.push({ chapter: whole ? null : st.arg + 1, pass: st.pass, reason: x.reason, old: String(x.edit.old || '').slice(0, 60) }); });
+      (r.data.notes || []).forEach((n) => { (J.report.notes = J.report.notes || []).push({ chapter: whole ? null : st.arg + 1, pass: st.pass, note: n }); });
       J.report.modelEdits = (J.report.modelEdits || 0) + r.data.edits.length;
     }
     await ctx.saveJob();
@@ -852,13 +892,20 @@
     const ver = J.resultVersionId && J.type !== 'judge' ? await ctx.loadResult() : await ctx.storage.getVersion(J.params.versionId || J.params.baseVersionId);
     if (!ver) throw new AIError('transform_error', '평가할 버전을 찾을 수 없습니다.');
     const inp = buildJudgeInput(ver, work, ctx.cfg.judgeBytes);
-    const info = `제목: ${work.title}\n장르: ${work.genre}\n분량: 공백 포함 ${C.countWithSpaces(C.versionText(ver))}자 (${ver.chapters.length}개 장)` + (work.brief && work.brief.pov ? `\n시점: ${work.brief.pov}` : '');
+    const genres = (work.brief && work.brief.genres || []).join(', ');
+    const info = `제목: ${work.title}\n구분: ${work.genre}` + (genres ? `\n장르: ${genres}` : '') + `\n분량: 공백 포함 ${C.countWithSpaces(C.versionText(ver))}자 (${ver.chapters.length}개 장), 한글 매수 추정 빈줄판 ${C.hwpSheets(work.title, ver.chapters, 'blank').sheets}매 / 들여쓰기판 ${C.hwpSheets(work.title, ver.chapters, 'indent').sheets}매` + (work.brief && work.brief.pov ? `\n시점: ${work.brief.pov}` : '');
     const r = await ctx.call({ role: '심사위원', task: 'judge', label: '심사위원 평가', tier: 'complex', json: true, validate: V.judge, prompt: P.T.judge(work, { coverage: inp.coverage, info, text: inp.text }) });
-    const v = verdictOf(r.data.scores);
-    const rec = { id: C.uid('rv'), versionId: ver.id, versionLabel: ver.label, createdAt: new Date().toISOString(), jobId: J.id, coverage: inp.coverage, full: inp.full, verdict: v, report: r.data, disclaimer: P.JUDGE_DISCLAIMER, promptVersion: P.PROMPT_VERSION };
+    const d = r.data, full = C.versionText(ver);
+    // 원고에 없는 인용은 버린다(지어낸 근거로 감점하지 않게)
+    const dq = C.verifyQuotes(d.deductions, full), kq = C.verifyQuotes(d.keeps, full);
+    d.deductions = dq.ok; d.keeps = kq.ok; d.droppedQuotes = dq.dropped.length + kq.dropped.length;
+    const corr = scoreCorrection(d.score, C.aiShare(ver));
+    const v = Object.assign(scoreVerdict(corr.corrected), { raw: corr.raw, correction: corr });
+    const rec = { id: C.uid('rv'), scale: 100, versionId: ver.id, versionLabel: ver.label, createdAt: new Date().toISOString(), jobId: J.id, coverage: inp.coverage, full: inp.full, verdict: v, report: d, disclaimer: P.JUDGE_DISCLAIMER, promptVersion: P.PROMPT_VERSION, afterRevision: ['oneclick', 'revise'].includes(J.type) };
     J.report.judge = rec;
     await ctx.updateWork((w) => { w.reviews = (w.reviews || []).concat([rec]).slice(-30); });
   };
+
 
   /* 변환 */
   HANDLERS.prepConvert = async (ctx) => {
@@ -957,5 +1004,5 @@
     return { before: origText, after: restored, link, drift: { ratio: Math.round((C.countNoSpaces(restored) / Math.max(1, C.countNoSpaces(origText))) * 100) / 100 } };
   }
 
-  return { sceneAction, DEFAULT_CONFIG, AIError, FATAL, PAUSE, V, extractJSON, cleanProse, looksTruncated, chunkParas, lockify, restoreLocks, driftOk, applyRevision, bibleText, hashStr, createEngine, createRunner, buildJob, estimateJob, buildJudgeInput, verdictOf, JUDGE_KEYS, TYPE_LABEL, step, bytes, convertChunks, critMajor };
+  return { sceneAction, DEFAULT_CONFIG, AIError, FATAL, PAUSE, V, extractJSON, cleanProse, looksTruncated, chunkParas, lockify, restoreLocks, driftOk, applyRevision, bibleText, hashStr, createEngine, createRunner, buildJob, estimateJob, buildJudgeInput, verdictOf, scoreVerdict, scoreCorrection, JUDGE_KEYS, TYPE_LABEL, step, bytes, convertChunks, critMajor };
 });

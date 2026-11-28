@@ -49,5 +49,52 @@
     for (const n of names) out = out.concat(C.hwpxXmlToParas(await zip.file(n).async('string')));
     return out;
   }
-  return { buildDocx, readDocx, readHwpx };
+  /* 한글(HWPX) 출력: 작가가 올린 서식 파일(같은 판본의 기존 응모 파일)의 첫 문단을 제목으로 쓰고, 본문 문단을 갈아 끼운다.
+   * 검증 세 가지: 문단 글자가 입력과 정확히 같다 / 압축이 정상이다 / 판본과 문단 들여쓰기(hc:intent)가 맞다(빈줄판 0, 들여쓰기판 1100). */
+  const xesc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const unesc = (t) => C.decodeXmlEntities(t);
+  async function buildHwpx(JSZip, templateBuf, lines, layout, opts) {
+    opts = opts || {};
+    const zin = await JSZip.loadAsync(templateBuf);
+    const secFile = zin.file('Contents/section0.xml');
+    if (!secFile) throw new Error('서식 파일에 Contents/section0.xml이 없습니다. 한글에서 저장한 .hwpx 파일인지 확인하세요.');
+    const x = await secFile.async('string');
+    const ps = [...x.matchAll(/<hp:p [^>]*>[\s\S]*?<\/hp:p>/g)];
+    if (!ps.length) throw new Error('서식 파일에서 문단을 찾지 못했습니다.');
+    let first = ps[0][0];
+    const head = x.slice(0, ps[0].index), last = ps[ps.length - 1], tail = x.slice(last.index + last[0].length);
+    if (/<hp:t>[\s\S]*?<\/hp:t>/.test(first)) first = first.replace(/<hp:t>[\s\S]*?<\/hp:t>/, '<hp:t>' + xesc(lines[0]) + '</hp:t>');
+    else if (/<hp:t\/>/.test(first)) first = first.replace('<hp:t/>', '<hp:t>' + xesc(lines[0]) + '</hp:t>');
+    else throw new Error('서식 파일의 첫 문단(제목 자리)에 글자 칸이 없습니다. 제목이 들어 있는 응모 파일을 서식으로 쓰세요.');
+    const cm = ps[1] && /<hp:run [^>]*charPrIDRef="(\d+)"/.exec(ps[1][0]);
+    const charPr = cm ? cm[1] : '7';
+    const used = new Set();
+    const pid = () => { for (;;) { const n = 100000000 + Math.floor(Math.random() * 3900000000); if (!used.has(n)) { used.add(n); return n; } } };
+    const body = lines.slice(1).map((l) => `<hp:p id="${pid()}" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">` + (l.trim() ? `<hp:run charPrIDRef="${charPr}"><hp:t>${xesc(l)}</hp:t></hp:run>` : `<hp:run charPrIDRef="${charPr}"/>`) + '</hp:p>').join('');
+    zin.file('Contents/section0.xml', head + first + body + tail);
+    if (zin.file('Preview/PrvText.txt')) zin.file('Preview/PrvText.txt', lines.slice(0, 30).join('\n'));
+    // 문단 들여쓰기(hc:intent): 판본과 다르면 opts.fixIntent 일 때 맞춘다
+    const want = layout === 'indent' ? 1100 : 0;
+    let intent = null, fixedIntent = false;
+    const hf = zin.file('Contents/header.xml');
+    if (hf) {
+      let hx = await hf.async('string');
+      const m = /<hh:paraPr\b[^>]*\bid="0"[^>]*>[\s\S]*?<\/hh:paraPr>/.exec(hx);
+      if (m) {
+        const im = /<hc:intent\b[^>]*\bvalue="(-?\d+)"/.exec(m[0]);
+        intent = im ? +im[1] : null;
+        if (im && intent !== want && opts.fixIntent) { const blk = m[0].replace(/(<hc:intent\b[^>]*\bvalue=")(-?\d+)(")/g, `$1${want}$3`); hx = hx.slice(0, m.index) + blk + hx.slice(m.index + m[0].length); zin.file('Contents/header.xml', hx); intent = want; fixedIntent = true; }
+      }
+    }
+    const mt = zin.file('mimetype');
+    if (mt) zin.file('mimetype', await mt.async('string'), { compression: 'STORE' });
+    const out = await zin.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    // 검증: 다시 열어 문단 글자를 꺼내 입력과 비교
+    const z2 = await JSZip.loadAsync(out);
+    const y = await z2.file('Contents/section0.xml').async('string');
+    const texts = [...y.matchAll(/<hp:p [^>]*>[\s\S]*?<\/hp:p>/g)].map((p) => unesc([...p[0].matchAll(/<hp:t>([\s\S]*?)<\/hp:t>/g)].map((t) => t[1]).join('')));
+    const match = texts.length === lines.length && texts.every((t, i) => t === lines[i]);
+    return { bytes: out, check: { match, paras: texts.length, zipOk: true, intent, intentWanted: want, intentOk: intent === null ? null : intent === want, fixedIntent } };
+  }
+  return { buildDocx, readDocx, readHwpx, buildHwpx };
 });
